@@ -81,11 +81,19 @@ function normalizeCodex(result, account = null, models = []) {
 
 async function requestCodexUsage(executable, options = {}) {
   const timeoutMs = options.timeoutMs || 25000;
-  const credentials = await readCodexCredentials(executable, { spawn: options.spawn, timeoutMs });
+  const credentials = await readCodexCredentials(executable, { spawn: options.spawn, timeoutMs, refreshToken: false });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let refreshed = null;
   try {
-    const snapshot = await readBackendSnapshot(credentials, { fetch: options.fetch, signal: controller.signal });
+    let snapshot = await readBackendSnapshot(credentials, { fetch: options.fetch, signal: controller.signal });
+    if (!controller.signal.aborted && [snapshot.quotaError, snapshot.modelsError, snapshot.monthlyError].some(err => /\(HTTP 401\)/.test(err || ''))) {
+      credentials.token = null;
+      try {
+        refreshed = await readCodexCredentials(executable, { spawn: options.spawn, timeoutMs, refreshToken: true });
+        snapshot = await readBackendSnapshot(refreshed, { fetch: options.fetch, signal: controller.signal });
+      } catch {}
+    }
     const value = normalizeCodex(snapshot.limits, null, snapshot.models);
     value.usage = snapshot.usage;
     value.monthlyError = snapshot.monthlyError;
@@ -97,6 +105,7 @@ async function requestCodexUsage(executable, options = {}) {
   } finally {
     clearTimeout(timer);
     credentials.token = null;
+    if (refreshed) refreshed.token = null;
   }
 }
 

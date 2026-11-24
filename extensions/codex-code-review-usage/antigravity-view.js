@@ -26,6 +26,7 @@ function renderAntigravity(value, error, updated, seconds) {
 }
 function installAntigravityView(vscode, context, options = {}) {
   let value = null, error = null, updated = null, timer, inFlight = null, controller, disposed = false, generation = 0;
+  let hasLoaded = false, startupRetries = 0;
   let displayModel = context.workspaceState?.get('antigravityUsage.displayModel', '') || '';
   const config = () => vscode.workspace.getConfiguration('antigravityUsage');
   const enabled = () => config().get('enabled', true);
@@ -52,7 +53,7 @@ function installAntigravityView(vscode, context, options = {}) {
     const current = generation;
     controller = new AbortController();
     inFlight = (async () => {
-      try { const fresh = await (options.read || requestAntigravityUsage)({ signal: controller.signal, appRoot: vscode.env?.appRoot, serverProcessId: Number(config().get('serverProcessId', 0)) || undefined }); if (disposed || !enabled() || current !== generation) return; value = fresh; error = null; updated = Date.now(); }
+      try { const fresh = await (options.read || requestAntigravityUsage)({ signal: controller.signal, extensions: vscode.extensions, appRoot: vscode.env?.appRoot, serverProcessId: Number(config().get('serverProcessId', 0)) || undefined }); if (disposed || !enabled() || current !== generation) return; value = fresh; error = null; updated = Date.now(); hasLoaded = true; startupRetries = 0; }
       catch (failure) { if (disposed || !enabled() || current !== generation) return; value = null; error = failure.message; }
       update(); dashboard.update();
     })().finally(() => { inFlight = null; });
@@ -61,7 +62,8 @@ function installAntigravityView(vscode, context, options = {}) {
   function schedule() {
     clearTimeout(timer);
     if (disposed || !enabled() || !interval()) return;
-    timer = setTimeout(async () => { await refresh(); schedule(); }, interval() * 1000); timer.unref?.();
+    const delayMs = !hasLoaded && error && startupRetries < 3 ? [2500, 5000, 10000][startupRetries++] : interval() * 1000;
+    timer = setTimeout(async () => { await refresh(); schedule(); }, delayMs); timer.unref?.();
   }
   const countdownTimer = setInterval(update, 60000); countdownTimer.unref?.();
   context.subscriptions.push(status, dashboard,
@@ -79,8 +81,8 @@ function installAntigravityView(vscode, context, options = {}) {
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (!event.affectsConfiguration('antigravityUsage')) return;
     generation++; controller?.abort(); clearTimeout(timer);
-    if (enabled()) { status.show(); Promise.resolve(inFlight).then(() => refresh()).finally(schedule); }
-    else { status.hide(); dashboard.close(); value = null; error = null; }
+    if (enabled()) { startupRetries = 0; status.show(); Promise.resolve(inFlight).then(() => refresh()).finally(schedule); }
+    else { hasLoaded = false; startupRetries = 0; status.hide(); dashboard.close(); value = null; error = null; }
   }));
   if (enabled()) { status.show(); refresh().finally(schedule); }
 }

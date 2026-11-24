@@ -118,6 +118,7 @@ function proxyFetch(url, options, proxy, authorization) {
 }
 
 function createUsageFetch(config = {}, env = process.env, directFetch = globalThis.fetch, systemResolver = resolveWindowsProxy) {
+  const systemLookups = new Map();
   return (input, options = {}) => {
     const url = new URL(input);
     if (url.origin !== 'https://chatgpt.com' || !url.pathname.startsWith('/backend-api/')) throw new Error('Backend endpoint not allowed');
@@ -126,7 +127,15 @@ function createUsageFetch(config = {}, env = process.env, directFetch = globalTh
     const bypass = config.support === 'off' || bypassProxy(url, config.noProxy ?? env.no_proxy ?? env.NO_PROXY);
     if (bypass || config.useWindowsProxy === false) return directFetch(url, options);
     return (async () => {
-      const systemProxy = await systemResolver(url, { signal: options.signal });
+      if (options.signal?.aborted) throw new Error('Backend request aborted');
+      let lookup = systemLookups.get(url.origin);
+      if (!lookup) {
+        lookup = Promise.resolve()
+          .then(() => systemResolver(url, { signal: options.signal }))
+          .catch(error => { systemLookups.delete(url.origin); throw error; });
+        systemLookups.set(url.origin, lookup);
+      }
+      const systemProxy = await lookup;
       if (options.signal?.aborted) throw new Error('Backend request aborted');
       return systemProxy ? proxyFetch(url, options, systemProxy, config.authorization) : directFetch(url, options);
     })();

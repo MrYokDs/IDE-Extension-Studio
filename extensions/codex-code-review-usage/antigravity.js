@@ -9,9 +9,19 @@ let cached = null;
 function fraction(value) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : null;
 }
+function isoTime(value) {
+  if (typeof value === 'string' && value) return value;
+  if (value && typeof value === 'object' && value.seconds != null) {
+    const ms = Number(value.seconds) * 1000 + Math.round(Number(value.nanos || 0) / 1e6);
+    const date = Number.isFinite(ms) ? new Date(ms) : null;
+    return date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+  return null;
+}
 function quota(value) {
-  const remaining = fraction(value?.remainingFraction);
-  return remaining == null ? null : { remainingPercent: Math.round(remaining * 100), resetsAt: typeof value.resetTime === 'string' ? value.resetTime : null };
+  const raw = value?.remaining?.case === 'remainingFraction' ? value.remaining.value : value?.remainingFraction;
+  const remaining = fraction(raw);
+  return remaining == null ? null : { remainingPercent: Math.round(remaining * 100), resetsAt: isoTime(value?.resetTime) };
 }
 function normalizeAntigravity(summary, status) {
   const user = status?.userStatus;
@@ -27,9 +37,46 @@ function normalizeAntigravity(summary, status) {
     name: model.label, id: typeof model.modelId === 'string' ? model.modelId : model.label, quota: quota(model.quotaInfo)
   }));
   const tier = user?.planStatus?.planInfo?.teamsTier;
-  const plan = { TEAMS_TIER_PRO: 'Google AI Pro', TEAMS_TIER_ULTRA: 'Google AI Ultra', TEAMS_TIER_FREE: 'Free' }[tier] || (typeof tier === 'string' ? tier : null);
+  const plan = {
+    TEAMS_TIER_PRO: 'Google AI Pro',
+    2: 'Google AI Pro',
+    TEAMS_TIER_ULTRA: 'Google AI Ultra',
+    TEAMS_TIER_PRO_ULTIMATE: 'Google AI Ultra',
+    8: 'Google AI Ultra',
+    TEAMS_TIER_FREE: 'Free'
+  }[tier] || (typeof tier === 'string' && tier ? tier : null) || (typeof user?.userTier?.name === 'string' && user.userTier.name ? user.userTier.name : null);
   if (!groups.length && !models.some(model => model.quota)) throw new Error('Antigravity returned no quota data. Confirm the IDE is signed in.');
   return { groups, models, plan, source: 'antigravity-ide-local', tokenUsage: null };
+}
+async function discoverExtension(extensions) {
+  const extension = extensions?.getExtension?.('google.google-antigravity');
+  if (!extension) return { present: false, endpoints: [], getRpcClient: null };
+  let api;
+  try { api = extension.isActive ? extension.exports : await extension.activate(); }
+  catch { return { present: true, endpoints: [], getRpcClient: null }; }
+  const token = [api?.csrfToken, api?.client?.csrfToken].find(v => typeof v === 'string' && v.length > 0) || null;
+  const endpoints = [];
+  const rawUrl = api?.client?.serverUrl;
+  if (token && typeof rawUrl === 'string' && rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      const port = Number(parsed.port);
+      if (['http:', 'https:'].includes(parsed.protocol)
+        && ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname.toLowerCase())
+        && !parsed.username && !parsed.password && !parsed.search && !parsed.hash && parsed.pathname === '/'
+        && parsed.port !== '' && Number.isInteger(port) && port > 0 && port <= 65535) {
+        endpoints.push({ port, token, ...(parsed.protocol === 'http:' ? { protocol: 'http:' } : {}) });
+      }
+    } catch {}
+  }
+  const directPort = Number(api?.port ?? api?.client?.port);
+  if (token && Number.isInteger(directPort) && directPort > 0 && directPort <= 65535
+    && !endpoints.some(ep => ep.port === directPort && (ep.protocol || 'https:') === 'http:')) {
+    endpoints.push({ port: directPort, token, protocol: 'http:' });
+  }
+  const getRpcClient = typeof api?.getRpcClient === 'function' ? () => api.getRpcClient()
+    : typeof api?.client?.getRpcClient === 'function' ? () => api.client.getRpcClient() : null;
+  return { present: true, endpoints, getRpcClient };
 }
 async function discoverIDE(options = {}) {
   if ((options.platform || process.platform) !== 'win32') throw new Error('Antigravity IDE discovery currently supports Windows only.');
@@ -90,23 +137,46 @@ function localRead(endpoint, method, options = {}) {
     request.on('error', () => resolve(null)); request.end(body);
   });
 }
-async function requestAntigravityUsage(options = {}) {
-  const read = options.read || localRead;
-  const signal = options.signal || AbortSignal.timeout(15000);
-  const candidates = await (options.discover || discoverIDE)(options);
-  if (!candidates.length) {
-    cached = null;
-    throw new Error('No supported Antigravity IDE local service found (language server or IDE-owned agy hub). Open the built-in Antigravity Agent panel (separate from Codex), sign in if needed, then refresh. This reads a local service; proxy settings cannot start it. The white-icon app is not required.');
-  }
-  if (cached) candidates.sort((a, b) => Number(b.port === cached.port && b.token === cached.token && b.protocol === cached.protocol) - Number(a.port === cached.port && a.token === cached.token && a.protocol === cached.protocol));
-  for (const endpoint of candidates) {
+async function tryReadEndpoints(endpoints, read, options, signal, requestTimeout) {
+  const ordered = cached ? [...endpoints].sort((a, b) => Number(b.port === cached.port && b.token === cached.token && b.protocol === cached.protocol) - Number(a.port === cached.port && a.token === cached.token && a.protocol === cached.protocol)) : endpoints;
+  for (const endpoint of ordered) {
     if (signal.aborted) break;
-    const summary = await read(endpoint, 'RetrieveUserQuotaSummary', { ...options, signal });
-    const status = summary ? await read(endpoint, 'GetUserStatus', { ...options, signal }) : null;
+    const readOptions = { requestTimeout, ...options, signal };
+    const summary = await read(endpoint, 'RetrieveUserQuotaSummary', readOptions);
+    const status = summary ? await read(endpoint, 'GetUserStatus', readOptions) : null;
     if (!summary) continue;
     try { const value = normalizeAntigravity(summary, status); cached = endpoint; return value; } catch {}
   }
+  return null;
+}
+async function requestAntigravityUsage(options = {}) {
+  const read = options.read || localRead;
+  const signal = options.signal || AbortSignal.timeout(15000);
+  let ext = null;
+  if (!options.discover && !options.serverProcessId && options.extensions) {
+    ext = await discoverExtension(options.extensions);
+    const fromExt = await tryReadEndpoints(ext.endpoints, read, options, signal, 6000);
+    if (fromExt) return fromExt;
+    if (!options.read && ext.getRpcClient && !signal.aborted) {
+      try {
+        const rpc = await ext.getRpcClient();
+        const summary = await rpc.retrieveUserQuotaSummary({ request: {}, forceRefresh: false }, { signal });
+        const status = summary ? await rpc.getUserStatus({}, { signal }).catch(() => null) : null;
+        const value = normalizeAntigravity(summary, status);
+        cached = null;
+        return value;
+      } catch {}
+    }
+  }
+  const candidates = await (options.discover || discoverIDE)(options);
+  if (!candidates.length) {
+    cached = null;
+    if (ext?.present) throw new Error('Antigravity IDE quota service is not ready or unavailable. Open the built-in Antigravity Agent panel, confirm you are signed in, and refresh.');
+    throw new Error('No supported Antigravity IDE local service found (language server or IDE-owned agy hub). Open the built-in Antigravity Agent panel (separate from Codex), sign in if needed, then refresh. This reads a local service; proxy settings cannot start it. The white-icon app is not required.');
+  }
+  const value = await tryReadEndpoints(candidates, read, options, signal, candidates.length === 1 ? 6000 : 2500);
+  if (value) return value;
   cached = null;
   throw new Error('Antigravity IDE quota service is not ready or unavailable. Open the app and refresh.');
 }
-module.exports = { requestAntigravityUsage, normalizeAntigravity, discoverIDE, localRead };
+module.exports = { requestAntigravityUsage, normalizeAntigravity, discoverIDE, discoverExtension, localRead };

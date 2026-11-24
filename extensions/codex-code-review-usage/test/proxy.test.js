@@ -138,3 +138,19 @@ test('successful CONNECT starts a TLS handshake before sending account headers',
   assert.equal(bytes[0], 22); // TLS handshake record, never a plaintext authenticated GET.
   assert.equal(bytes.includes(Buffer.from('synthetic-provider-secret')), false);
 });
+
+test('concurrent requests within one createUsageFetch share one Windows proxy lookup while separate refreshes resolve fresh', async () => {
+  let lookups = 0;
+  const resolver = async () => { lookups++; await new Promise(resolve => setTimeout(resolve, 10)); return null; };
+  const firstRefresh = createUsageFetch({}, {}, async url => url.pathname, resolver);
+  const paths = await Promise.all([
+    firstRefresh('https://chatgpt.com/backend-api/wham/usage'),
+    firstRefresh('https://chatgpt.com/backend-api/codex/models?client_version=0.164.0'),
+    firstRefresh('https://chatgpt.com/backend-api/accounts/a/spend-controls/current-user/monthly-usage')
+  ]);
+  assert.equal(lookups, 1);
+  assert.equal(paths.length, 3);
+  const secondRefresh = createUsageFetch({}, {}, async url => url.pathname, resolver);
+  await secondRefresh(target);
+  assert.equal(lookups, 2);
+});

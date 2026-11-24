@@ -167,3 +167,55 @@ test('credential process is closed before any backend request', async () => {
     return child;
   }, fetch: async url => { assert.equal(stopped, true); return route(url); } });
 });
+
+test('transient non-HTTP failure on backend quota retries once cleanly within readBackendSnapshot', async () => {
+  let quotaCalls = 0, modelCalls = 0;
+  const result = await requestCodexUsage('fake', {
+    spawn: () => appServer(responses, []),
+    fetch: async url => {
+      if (url.pathname.endsWith('/wham/usage')) {
+        if (++quotaCalls === 1) throw new Error('transient socket reset');
+        return reply(backend);
+      }
+      if (url.pathname.endsWith('/models')) modelCalls++;
+      return route(url);
+    }
+  });
+  assert.equal(quotaCalls, 2);
+  assert.equal(modelCalls, 1);
+  assert.equal(result.windows[0].remainingPercent, 69);
+  assert.equal(result.quotaError, null);
+});
+
+test('initial HTTP 401 triggers one getAuthStatus refresh with refreshToken true and recovers without leaking token', async () => {
+  const requests = [];
+  let tokenReads = 0;
+  const result = await requestCodexUsage('fake', {
+    spawn: () => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = { end() {}, write(line) {
+        const request = JSON.parse(line);
+        requests.push(request);
+        if (request.id == null) return;
+        const response = request.method === 'getAuthStatus'
+          ? { result: { authMethod: 'chatgpt', authToken: ++tokenReads === 1 ? 'stale-secret-token' : 'fresh-secret-token', accountId: 'workspace-test' } }
+          : responses[request.method];
+        if (response) queueMicrotask(() => child.stdout.emit('data', Buffer.from(JSON.stringify({ id: request.id, ...response }) + '\n')));
+      } };
+      child.kill = () => queueMicrotask(() => child.emit('close', 0));
+      return child;
+    },
+    fetch: async (url, options) => {
+      if (options.headers.Authorization === 'Bearer stale-secret-token') return { ok: false, status: 401 };
+      return route(url);
+    }
+  });
+  assert.equal(result.windows[0].remainingPercent, 69);
+  assert.equal(result.quotaError, null);
+  const authCalls = requests.filter(r => r.method === 'getAuthStatus');
+  assert.deepEqual(authCalls.map(r => r.params.refreshToken), [false, true]);
+  assert.equal(JSON.stringify(result).includes('stale-secret-token'), false);
+  assert.equal(JSON.stringify(result).includes('fresh-secret-token'), false);
+});

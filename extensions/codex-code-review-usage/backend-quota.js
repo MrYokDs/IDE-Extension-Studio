@@ -26,7 +26,9 @@ async function readBackendQuota(token, accountId, options = {}) {
   try { return normalizeBackendQuota(await readBackendJson(token, accountId, BACKEND_ROUTES.quota, { ...options, label: 'Backend quota' })); }
   catch (error) {
     const status = /HTTP (\d+)/.exec(error?.message || '');
-    throw new Error(status ? `Backend quota unavailable (HTTP ${status[1]})` : 'Backend quota request failed');
+    if (status) throw new Error(`Backend quota unavailable (HTTP ${status[1]})`);
+    if (options.signal?.aborted || /aborted|timed out/i.test(error?.message || '')) throw new Error('Backend quota request timed out');
+    throw new Error('Backend quota request failed');
   }
 }
 module.exports = { normalizeBackendQuota, readBackendQuota };

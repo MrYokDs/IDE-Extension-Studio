@@ -28,7 +28,7 @@ function readCodexCredentials(executable, options = {}) {
         if (message.id === 1) {
           if (message.error) return finish(new Error('Codex sign-in initialization failed'));
           send({ method: 'initialized' });
-          send({ id: 2, method: 'getAuthStatus', params: { includeToken: true, refreshToken: false } });
+          send({ id: 2, method: 'getAuthStatus', params: { includeToken: true, refreshToken: Boolean(options.refreshToken) } });
         } else if (message.id === 2) {
           const auth = message.result;
           if (message.error || !['chatgpt', 'chatgptAuthTokens'].includes(auth?.authMethod) || !auth?.authToken) return finish(new Error('Backend usage sign-in unavailable from this Codex version'));

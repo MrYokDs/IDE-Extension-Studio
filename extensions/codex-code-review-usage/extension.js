@@ -22,6 +22,8 @@ function activate(context) {
   let usageRefreshPromise = null;
   let lastUsageRefreshAt = null;
   let disposed = false;
+  let hasLoadedUsage = false;
+  let startupRetries = 0;
   const reviewEnabled = () => vscode.workspace.getConfiguration('codexReview').get('enabled', true);
   const usageEnabled = () => vscode.workspace.getConfiguration('codexUsage').get('enabled', true);
   const refreshSeconds = () => {
@@ -135,6 +137,7 @@ function activate(context) {
           codexUsage = fresh;
           lastUsageRefreshAt = Date.now();
           codexError = codexUsage.windows.length ? null : (fresh.quotaError || 'Codex did not return any quota buckets for this account.');
+          if (codexUsage.windows.length) { hasLoadedUsage = true; startupRetries = 0; }
         } catch (error) {
           if (disposed || !usageEnabled()) return;
           codexUsage = null;
@@ -154,10 +157,13 @@ function activate(context) {
     if (disposed || !usageEnabled()) return;
     const interval = refreshSeconds();
     if (!interval) return;
+    const delayMs = !hasLoadedUsage && codexError && startupRetries < 3
+      ? [2500, 5000, 10000][startupRetries++]
+      : interval * 1000;
     usageTimer = setTimeout(async () => {
       await refreshUsage(false);
       scheduleUsageRefresh();
-    }, interval * 1000);
+    }, delayMs);
     usageTimer?.unref?.();
   }
   function renderUsageDashboard() {
@@ -265,8 +271,8 @@ function activate(context) {
       if (event.affectsConfiguration('codexReview.enabled')) configureReview();
       if (event.affectsConfiguration('codexUsage.enabled')) {
         clearTimeout(usageTimer);
-        if (usageEnabled()) { status.show(); refreshUsage(false).finally(scheduleUsageRefresh); }
-        else { status.hide(); dashboard.close(); codexUsage = null; codexError = null; }
+        if (usageEnabled()) { startupRetries = 0; status.show(); refreshUsage(false).finally(scheduleUsageRefresh); }
+        else { hasLoadedUsage = false; startupRetries = 0; status.hide(); dashboard.close(); codexUsage = null; codexError = null; }
       }
       if (event.affectsConfiguration('codexUsage.refreshIntervalSeconds')) {
         scheduleUsageRefresh();

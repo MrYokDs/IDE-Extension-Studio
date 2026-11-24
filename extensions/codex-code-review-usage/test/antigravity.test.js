@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeAntigravity, discoverIDE, requestAntigravityUsage, localRead } = require('../antigravity');
+const { normalizeAntigravity, discoverIDE, discoverExtension, requestAntigravityUsage, localRead } = require('../antigravity');
 const { EventEmitter } = require('node:events');
 const https = require('node:https');
 const http = require('node:http');
@@ -176,4 +176,109 @@ test('Antigravity display model picker updates the status label and saves the se
     assert.match(statusItem.text, /Unavailable model/);
     assert.equal(saved[0][1], value.models[1].id);
   } finally { context.subscriptions.forEach(item => item.dispose()); }
+});
+
+test('Extension API discovery reads HTTP loopback hub without CLI token and validates serverUrl', async t => {
+  const server = http.createServer((request, response) => {
+    if (request.headers['x-codeium-csrf-token'] !== 'synthetic-ext-token') { response.statusCode = 403; return response.end(); }
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify(request.url.endsWith('/GetUserStatus') ? status : summary));
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const port = server.address().port;
+
+  const invalid = await discoverExtension({ getExtension: () => ({ isActive: true, exports: { csrfToken: 'synthetic-ext-token', client: { serverUrl: 'https://example.com:8443' } } }) });
+  assert.deepEqual(invalid.endpoints, []);
+  const portless = await discoverExtension({ getExtension: () => ({ isActive: true, exports: { csrfToken: 'synthetic-ext-token', client: { serverUrl: 'http://127.0.0.1' } } }) });
+  assert.deepEqual(portless.endpoints, []);
+
+  const extensions = {
+    getExtension: id => id === 'google.google-antigravity' ? {
+      isActive: false,
+      activate: async () => ({ csrfToken: 'synthetic-ext-token', port, client: { serverUrl: `http://127.0.0.1:${port}` } })
+    } : undefined
+  };
+  const value = await requestAntigravityUsage({ extensions, run: () => assert.fail('must not spawn PowerShell when Extension API succeeds') });
+  assert.equal(value.plan, 'Google AI Pro');
+  assert.equal(value.groups[0].windows[0].remainingPercent, 82);
+  assert.equal(JSON.stringify(value).includes('synthetic-ext-token'), false);
+});
+
+test('Extension API getRpcClient fallback handles protobuf oneof, Timestamp, and numeric TeamsTier', async () => {
+  const extensions = {
+    getExtension: () => ({
+      isActive: true,
+      exports: {
+        getRpcClient: async () => ({
+          retrieveUserQuotaSummary: async () => ({
+            response: {
+              groups: [{
+                displayName: 'Gemini Models',
+                buckets: [{ bucketId: 'gemini-pro', window: '5h', remaining: { case: 'remainingFraction', value: 0.74 }, resetTime: { seconds: 1795490400n, nanos: 0 } }]
+              }]
+            }
+          }),
+          getUserStatus: async () => ({
+            userStatus: {
+              planStatus: { planInfo: { teamsTier: 8 } },
+              cascadeModelConfigData: { clientModelConfigs: [{ label: 'Gemini Ultra', quotaInfo: { remaining: { case: 'remainingFraction', value: 0.74 }, resetTime: { seconds: 1795490400, nanos: 0 } } }] }
+            }
+          })
+        })
+      }
+    })
+  };
+  const value = await requestAntigravityUsage({ extensions, run: () => assert.fail('must not spawn PowerShell') });
+  assert.equal(value.plan, 'Google AI Ultra');
+  assert.equal(value.groups[0].windows[0].remainingPercent, 74);
+  assert.equal(value.groups[0].windows[0].resetsAt, new Date(1795490400 * 1000).toISOString());
+});
+
+test('Antigravity view schedules short startup retry on initial failure and reverts to normal interval once loaded', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const timers = new Map();
+  let timerId = 0, calls = 0, passedExtensions;
+  const noop = () => ({ dispose() {} });
+  const statusItem = { text: '', show() {}, hide() {}, dispose() {} };
+  const setTimer = (callback, delay) => { const timer = { id: ++timerId, delay, callback, unref() {} }; timers.set(timer.id, timer); return timer; };
+  const value = normalizeAntigravity(summary, status);
+  const vscode = {
+    extensions: { id: 'mock-extensions' },
+    MarkdownString: class { constructor(v) { this.value = v; } },
+    window: { createStatusBarItem: () => statusItem },
+    workspace: { getConfiguration: () => ({ get: (k, f) => k === 'refreshIntervalSeconds' ? 120 : f }), onDidChangeConfiguration: noop },
+    commands: { registerCommand: () => noop() }
+  };
+  const context = { subscriptions: [], workspaceState: { get: (_, f) => f } };
+  const sandbox = {
+    module: { exports: {} }, console, AbortController,
+    setTimeout: setTimer, clearTimeout: timer => timers.delete(timer?.id),
+    setInterval: () => ({ unref() {} }), clearInterval() {},
+    require: name => name === './antigravity' ? { requestAntigravityUsage: () => {} }
+      : name === './status-quota' ? require('../status-quota')
+      : name === './dashboard-panel' ? { createUsageDashboard: () => ({ update() {}, open() {}, close() {}, dispose() {} }) }
+      : require(name)
+  };
+  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../antigravity-view.js'), 'utf8'), sandbox);
+  try {
+    sandbox.module.exports.installAntigravityView(vscode, context, {
+      read: async opts => {
+        passedExtensions = opts.extensions;
+        if (++calls === 1) throw new Error('warming up');
+        return value;
+      }
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(passedExtensions, vscode.extensions);
+    const retry = [...timers.values()].find(t => t.delay === 2500);
+    assert.ok(retry, 'expected 2500ms startup retry after initial failure');
+    timers.delete(retry.id);
+    await retry.callback();
+    assert.match(statusItem.text, /Gemini example: 82%/);
+    assert.ok([...timers.values()].some(t => t.delay === 120000), 'expected normal 120s interval after recovery');
+  } finally { context.subscriptions.forEach(item => item.dispose()); }
+  assert.equal(timers.size, 0);
 });

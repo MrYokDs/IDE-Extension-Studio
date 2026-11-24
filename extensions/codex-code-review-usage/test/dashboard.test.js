@@ -182,3 +182,59 @@ test('extension polling updates dashboard and status from one read and coalesces
   }
   assert.equal(timers.size, 0);
 });
+
+test('initial Codex startup failure triggers automatic short retry and recovers without user click', async () => {
+  const timers = new Map(), rendered = [];
+  let requestCount = 0, timerId = 0;
+  const status = { text: '', show() { this.visible = true; }, hide() { this.visible = false; }, dispose() {} };
+  const noop = () => ({ dispose() {} });
+  const context = { subscriptions: [], extensionUri: {}, workspaceState: { get: (_, fallback) => fallback, update: async () => {} } };
+  const mock = {
+    EventEmitter: class { constructor() { this.event = noop; } fire() {} dispose() {} },
+    Uri: { joinPath: () => ({ toString: () => 'file:///logo.svg' }) },
+    window: { createOutputChannel: () => ({ appendLine() {}, dispose() {} }), createStatusBarItem: () => status, registerTreeDataProvider: noop, showInformationMessage: async () => {} },
+    workspace: { isTrusted: true, findFiles: async () => [], onDidChangeConfiguration: noop, getConfiguration: section => ({ get: (name, fallback) => ({ codexReview: { enabled: false }, codexUsage: { enabled: true, refreshIntervalSeconds: 120 } }[section]?.[name] ?? fallback) }), registerTextDocumentContentProvider: noop, createFileSystemWatcher: () => ({ onDidCreate: noop, onDidChange: noop, onDidDelete: noop, dispose() {} }) },
+    commands: { registerCommand: noop }
+  };
+  const setTimer = (callback, delay) => { const timer = { id: ++timerId, delay, callback, unref() {} }; timers.set(timer.id, timer); return timer; };
+  const sandbox = {
+    module: { exports: {} }, console,
+    setTimeout: setTimer, clearTimeout: timer => timers.delete(timer?.id), setInterval: () => ({ unref() {} }), clearInterval() {},
+    require: name => {
+      if (name === './proxy-transport') return require('../proxy-transport');
+      if (name === './projects') return { installCodexProjects() {} };
+      if (name === './antigravity-view') return { installAntigravityView() {} };
+      if (name === './status-quota') return require('../status-quota');
+      if (name === 'vscode') return mock;
+      if (name === './core') return require('../core');
+      if (name === './monthly-usage') return require('../monthly-usage');
+      if (name === './usage') return {
+        resolveCodexExtensionExecutable: () => 'fake-codex',
+        requestCodexUsage: async () => {
+          if (++requestCount === 1) throw new Error('Backend quota request failed');
+          return { plan: 'edu', windows: [{ label: '5 hour', model: 'codex', remainingPercent: 72 }], models: [], usage: { used: 10, limit: 10000 } };
+        }
+      };
+      if (name === './dashboard-panel') return { createUsageDashboard: (_, options) => ({
+        open: async () => {}, close() {}, update: () => rendered.push(options.render()), isVisible: () => false, dispose() {}
+      }) };
+      return require(name);
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../extension.js'), 'utf8'), sandbox);
+  try {
+    sandbox.module.exports.activate(context);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(status.text, '$(warning) Codex unavailable');
+    const retry = [...timers.values()].find(t => t.delay === 2500);
+    assert.ok(retry, 'expected 2500ms startup auto-retry after initial failure');
+    timers.delete(retry.id);
+    await retry.callback();
+    assert.match(status.text, /72%/);
+    assert.match(rendered.at(-1), /72% left/);
+    assert.ok([...timers.values()].some(t => t.delay === 120000), 'expected normal 120s interval after recovery');
+  } finally {
+    for (const disposable of context.subscriptions) disposable.dispose();
+  }
+  assert.equal(timers.size, 0);
+});
