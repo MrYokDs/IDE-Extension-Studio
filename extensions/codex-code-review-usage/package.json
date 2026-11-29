@@ -2,7 +2,7 @@
   "name": "code-review-usage",
   "displayName": "Codex Code Review & Usage",
   "description": "Review code changes and monitor Codex and Antigravity IDE usage.",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "icon": "media/icon.png",
   "publisher": "code-review-tools",
   "engines": {
@@ -77,11 +77,27 @@
       },
       {
         "command": "codexChat.new",
-        "title": "Codex Chat: New Chat"
+        "title": "Codex Chat: New Chat",
+        "icon": "$(new-file)"
       },
       {
         "command": "codexChat.addContext",
         "title": "Codex Chat: Add Selected Code or Active File"
+      },
+      {
+        "command": "codexChat.search",
+        "title": "Codex Chat: Search Chats",
+        "icon": "$(search)"
+      },
+      {
+        "command": "codexChat.refresh",
+        "title": "Codex Chat: Refresh History",
+        "icon": "$(history)"
+      },
+      {
+        "command": "codexChat.settings",
+        "title": "Codex Chat: Settings",
+        "icon": "$(gear)"
       }
     ],
     "views": {
@@ -201,6 +217,26 @@
           "command": "codexProjects.chooseScope",
           "when": "view == codexProjects.chats",
           "group": "navigation"
+        },
+        {
+          "command": "codexChat.search",
+          "when": "view == codexChat.sidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "codexChat.refresh",
+          "when": "view == codexChat.sidebar",
+          "group": "navigation@2"
+        },
+        {
+          "command": "codexChat.settings",
+          "when": "view == codexChat.sidebar",
+          "group": "navigation@3"
+        },
+        {
+          "command": "codexChat.new",
+          "when": "view == codexChat.sidebar",
+          "group": "navigation@4"
         }
       ],
       "editor/context": [

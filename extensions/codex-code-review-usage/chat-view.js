@@ -19,7 +19,8 @@ async function readLimitedFile(filename, maximum) {
   return Buffer.concat(chunks);
 }
 function installCodexChat(vscode, context, options = {}) {
-  let view, timer, disposed = false, attachments = [];
+  let view, timer, disposed = false, attachments = [], ready = false;
+  const pendingActions = [];
   const folders = () => (vscode.workspace.workspaceFolders || []).map(f => f.uri.fsPath);
   const service = options.service || new ChatService({
     executable: () => vscode.workspace.getConfiguration('codexChat').get('executable', ''),
@@ -95,7 +96,7 @@ function installCodexChat(vscode, context, options = {}) {
   };
   const provider = {
     resolveWebviewView(next) {
-      view = next;
+      view = next; ready = false;
       const media = vscode.Uri.joinPath(context.extensionUri, 'media');
       view.webview.options = { enableScripts: true, localResourceRoots: [media] };
       const nonce = randomBytes(24).toString('base64');
@@ -108,7 +109,8 @@ function installCodexChat(vscode, context, options = {}) {
         if (!message || typeof message.type !== 'string') return;
         try {
           switch (message.type) {
-            case 'ready': case 'refresh': await refresh(); postAttachments(); break;
+            case 'ready': ready = true; for (const action of pendingActions.splice(0)) post({ type: 'toolbar', action }); await refresh(); postAttachments(); break;
+            case 'refresh': await refresh(); postAttachments(); break;
             case 'login': await service.login(); break;
             case 'new': await service.newChat(); break;
             case 'older': await service.older(); break;
@@ -151,7 +153,10 @@ function installCodexChat(vscode, context, options = {}) {
   };
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('codexChat.sidebar', provider, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand('codexChat.open', () => vscode.commands.executeCommand('codexChat.sidebar.focus')),
-    vscode.commands.registerCommand('codexChat.new', async () => { await service.newChat(); await vscode.commands.executeCommand('codexChat.sidebar.focus'); }),
+    ...['search', 'refresh', 'settings', 'new'].map(action => vscode.commands.registerCommand(`codexChat.${action}`, async () => {
+      await vscode.commands.executeCommand('codexChat.sidebar.focus');
+      if (ready) post({ type: 'toolbar', action }); else if (!pendingActions.includes(action)) pendingActions.push(action);
+    })),
     vscode.commands.registerCommand('codexChat.addContext', async () => { await vscode.commands.executeCommand('codexChat.sidebar.focus'); try { await addContext(); } catch (e) { vscode.window.showErrorMessage(e.message); } }),
     vscode.commands.registerCommand('codexChat.openThread', async item => { await vscode.commands.executeCommand('codexChat.sidebar.focus'); await refresh(); await service.openThread(typeof item === 'string' ? item : item.id); }),
     { dispose() { disposed = true; clearTimeout(timer); service.dispose(); } });

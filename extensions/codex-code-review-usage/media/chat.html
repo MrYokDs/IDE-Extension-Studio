@@ -4,15 +4,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{nonce}}'; style-src {{cspSource}}; img-src {{cspSource}} data:;">
 <link href="{{style}}" rel="stylesheet"><title>Codex Chat</title>
 </head><body>
-<header class="chat-header">
-  <div class="heading"><button id="back" class="icon-button" title="Back to chats" aria-label="Back to chats" hidden>←</button><span id="heading">Chats</span></div>
-  <nav aria-label="Chat actions">
-    <button id="thread-menu" class="icon-button" title="Chat actions" aria-label="Chat actions" hidden>⋯</button>
-    <button id="search-toggle" class="icon-button" title="Search chats" aria-label="Search chats"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
-    <button id="refresh" class="icon-button" title="Refresh history" aria-label="Refresh history"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 0 6M4 4v6h6M12 7v5l3 2"/></svg></button>
-    <button id="settings" class="icon-button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="m9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-    <button id="new" class="icon-button" title="New chat" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5H5v14h14v-7M10 14l1-4 8-8 3 3-8 8Z"/></svg></button>
-  </nav>
+<header id="chat-header" class="chat-header" hidden>
+  <div class="heading"><button id="back" class="icon-button" title="Back to chats" aria-label="Back to chats" hidden>←</button><span id="heading"></span></div>
+  <button id="thread-menu" class="icon-button" title="Chat actions" aria-label="Chat actions" hidden>⋯</button>
 </header>
 <section id="account" hidden><span id="plan">Not connected</span><button id="login">Sign in with ChatGPT</button></section>
 <div id="notice" role="status"></div>

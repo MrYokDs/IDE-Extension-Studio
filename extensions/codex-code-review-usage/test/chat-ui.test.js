@@ -20,7 +20,7 @@ test('selecting a chat replaces the list with a full conversation; Back restores
     h.window.document.querySelector('.project .chat-row').click(); assert.equal(h.posted.at(-1).id, 'one');
     h.render({ thread: { id: 'one', name: 'First chat', cwd: 'F:/project' }, items: [{ id: 'u', type: 'userMessage', text: 'Hello' }] });
     assert.equal(h.$('projects').hidden, true); assert.equal(h.$('messages').hidden, false); assert.equal(h.$('heading').textContent, 'First chat'); assert.equal(h.$('back').hidden, false);
-    h.$('back').click(); assert.equal(h.$('projects').hidden, false); assert.equal(h.$('messages').hidden, true); assert.equal(h.$('heading').textContent, 'Chats');
+    h.$('back').click(); assert.equal(h.$('projects').hidden, false); assert.equal(h.$('messages').hidden, true); assert.equal(h.$('chat-header').hidden, true);
     h.$('input').value = 'Start separately'; h.$('send').click(); assert.equal(h.posted.at(-1).type, 'send'); assert.equal(h.posted.at(-1).newThread, true);
   } finally { h.close(); }
 });
@@ -47,7 +47,8 @@ test('busy composer queues follow-ups, preserves a newly typed draft on acknowle
 test('model popover, external ownership notice and live search are functional', () => {
   const h = harness(); try {
     h.render({}); h.$('model-button').click(); assert.equal(h.$('model-menu').hidden, false); h.$('effort').value = 'high'; h.$('effort').dispatchEvent(new h.window.Event('change')); assert.match(h.$('model-label').textContent, /high/);
-    h.$('search-toggle').click(); h.$('search').value = 'Second'; h.$('search').dispatchEvent(new h.window.Event('input')); assert.equal(h.window.document.querySelectorAll('.chat-row').length, 1);
+    h.dispatch({ type: 'toolbar', action: 'search' }); h.$('search').value = 'Second'; h.$('search').dispatchEvent(new h.window.Event('input')); assert.equal(h.window.document.querySelectorAll('.chat-row').length, 1);
+    h.window.document.querySelector('.chat-row').click();
     h.render({ thread: { id: 'one', name: 'First chat' }, externalActive: true }); assert.equal(h.$('locked').hidden, false); assert.equal(h.$('send').disabled, true);
     h.$('retry').click(); assert.equal(h.posted.at(-1).type, 'open'); assert.equal(h.posted.at(-1).id, 'one');
   } finally { h.close(); }
@@ -66,4 +67,49 @@ test('conversation becomes visible before scrolling to its latest message', () =
     h.render({}); h.render({ thread: { id: 'one', name: 'Chat' }, items: [{ id: 'a', type: 'agentMessage', text: 'Latest' }] });
     assert.equal(h.$('messages').hidden, false); assert.equal(h.$('messages').scrollTop, 2000);
   } finally { h.close(); }
+});
+
+
+test('IDE title actions replace the duplicate toolbar and preserve navigation and busy guards', () => {
+  const h = harness(); try {
+    h.render({});
+    assert.equal(h.$('chat-header').hidden, true);
+    for (const id of ['search-toggle', 'refresh', 'settings', 'new']) assert.equal(h.$(id), null);
+    h.dispatch({ type: 'toolbar', action: 'settings' }); assert.equal(h.posted.at(-1).type, 'settings');
+    h.dispatch({ type: 'toolbar', action: 'refresh' }); assert.equal(h.posted.at(-1).type, 'refresh');
+    h.dispatch({ type: 'toolbar', action: 'new' }); assert.equal(h.posted.at(-1).type, 'new'); assert.equal(h.$('chat-header').hidden, false);
+    h.render({ thread: { id: 'one', name: 'First chat' } });
+    h.dispatch({ type: 'toolbar', action: 'refresh' }); assert.equal(h.posted.at(-1).type, 'open'); assert.equal(h.posted.at(-1).id, 'one');
+    h.dispatch({ type: 'toolbar', action: 'search' }); assert.equal(h.$('projects').hidden, false); assert.equal(h.$('search').hidden, false); assert.equal(h.window.document.activeElement, h.$('search'));
+    h.render({ busy: true }); const count = h.posted.length;
+    h.dispatch({ type: 'toolbar', action: 'new' }); assert.equal(h.posted.length, count);
+  } finally { h.close(); }
+});
+
+test('native title commands focus the view and deliver actions after its webview becomes ready', async () => {
+  const { EventEmitter } = require('node:events');
+  const { installCodexChat } = require('../chat-view');
+  const service = new EventEmitter(); service.refresh = async () => {}; service.dispose = () => {}; service.snapshot = () => ({});
+  const commands = new Map(), posted = [], focused = []; let provider, receive;
+  const disposable = () => ({ dispose() {} });
+  const vscode = {
+    workspace: { isTrusted: true },
+    Uri: { joinPath: (_, ...parts) => ({ fsPath: parts.join('/'), toString: () => parts.join('/') }) },
+    window: { registerWebviewViewProvider: (_, value) => { provider = value; return disposable(); } },
+    commands: { registerCommand: (name, fn) => { commands.set(name, fn); return disposable(); }, executeCommand: async name => { focused.push(name); } }
+  };
+  const context = { extensionUri: {}, subscriptions: [] };
+  installCodexChat(vscode, context, { service });
+  try {
+    await commands.get('codexChat.search')(); assert.equal(posted.length, 0);
+    provider.resolveWebviewView({ webview: { asWebviewUri: x => x, cspSource: 'local', postMessage: m => posted.push(m), onDidReceiveMessage: fn => { receive = fn; return disposable(); } } });
+    await receive({ type: 'ready' });
+    assert.deepEqual(posted.find(m => m.type === 'toolbar'), { type: 'toolbar', action: 'search' });
+    for (const action of ['refresh', 'settings', 'new']) { await commands.get('codexChat.' + action)(); assert.deepEqual(posted.at(-1), { type: 'toolbar', action }); }
+    assert.ok(focused.every(name => name === 'codexChat.sidebar.focus'));
+    const manifest = require('../package.json');
+    const menu = manifest.contributes.menus['view/title'].filter(x => x.when === 'view == codexChat.sidebar');
+    assert.deepEqual(menu.map(x => x.command), ['codexChat.search', 'codexChat.refresh', 'codexChat.settings', 'codexChat.new']);
+    assert.ok(menu.every(x => manifest.contributes.commands.some(c => c.command === x.command && c.icon)));
+  } finally { for (const subscription of context.subscriptions) subscription.dispose(); }
 });

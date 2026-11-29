@@ -127,3 +127,6 @@ Folders group by their recorded cwd, which can differ from custom project labels
 Settings: codexProjects.enabled (true) and codexProjects.scope (workspace/all). Selecting another project does not open its files or switch IDE workspaces automatically. Displaying a title list and navigating to an existing chat does not send a new model turn.
 
 Open the project list with Ctrl+Shift+P â†’ Codex Projects: Open. After installing an update, run Developer: Reload Window if the command or activity-bar icon is missing. This is a separate view from the official Codex Chats panel.
+
+### Chat title tools (0.7.2 preview)
+Search chats, Refresh history, Settings and New chat now appear in the native IDE view title bar. The home screen has no duplicate Chats heading or action row. Searching from a conversation returns to the project list and focuses the search field; conversation Back/title and chat-specific actions remain inside the conversation.

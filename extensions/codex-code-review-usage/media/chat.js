@@ -13,15 +13,18 @@ function save() { api.setState({ draft: $('input').value, model: $('model').valu
 function notice(message, error = false) { $('notice').textContent = message; $('notice').className = error ? 'error' : ''; }
 function button(text, callback, className = '') { const b = document.createElement('button'); b.textContent = text; b.className = className; b.addEventListener('click', callback); return b; }
 function resize() { $('input').style.height = 'auto'; $('input').style.height = Math.min(200, Math.max(54, $('input').scrollHeight)) + 'px'; }
-function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : 'Chats'; $('search-toggle').hidden = screen === 'chat'; $('locked').hidden = screen !== 'chat' || !state.externalActive; save(); }
+function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : ''; $('chat-header').hidden = screen !== 'chat'; $('locked').hidden = screen !== 'chat' || !state.externalActive; save(); }
 function openChat(id) { wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
 $('back').addEventListener('click', () => { wantHome = true; openingId = null; notice(''); setScreen('home'); });
-$('new').addEventListener('click', () => { if (state.busy || state.queue?.length) return; wantHome = false; setScreen('chat'); emit('new'); });
-$('refresh').addEventListener('click', () => { if (screen === 'chat' && state.thread && !state.busy) openChat(state.thread.id); else emit('refresh'); });
+function toolbarAction(action) {
+  if (action === 'new') { if (state.busy || state.queue?.length) return; wantHome = false; setScreen('chat'); emit('new'); }
+  if (action === 'refresh') { if (screen === 'chat' && state.thread && !state.busy) openChat(state.thread.id); else emit('refresh'); }
+  if (action === 'settings') emit('settings');
+  if (action === 'search') { wantHome = true; openingId = null; setScreen('home'); $('search').hidden = false; $('search').focus(); }
+}
 $('retry').addEventListener('click', () => { if (state.thread) openChat(state.thread.id); });
 $('thread-menu').addEventListener('click', () => { if (state.thread) emit('threadMenu', { id: state.thread.id }); });
-for (const type of ['login', 'settings', 'stop']) $(type).addEventListener('click', () => emit(type));
-$('search-toggle').addEventListener('click', () => { $('search').hidden = !$('search').hidden; if (!$('search').hidden) $('search').focus(); });
+for (const type of ['login', 'stop']) $(type).addEventListener('click', () => emit(type));
 $('search').addEventListener('input', () => { groupsKey = ''; renderGroups(); });
 $('attach').addEventListener('click', () => { $('attach-menu').hidden = !$('attach-menu').hidden; $('model-menu').hidden = true; });
 for (const [id, type] of [['attach-code', 'attach'], ['attach-files', 'attachFiles'], ['attach-images', 'attachImages']]) $(id).addEventListener('click', () => { $('attach-menu').hidden = true; emit(type); });
@@ -173,7 +176,7 @@ function render(next) {
   const key = JSON.stringify(next.models);
   if (key !== modelKey) { modelKey = key; const old = $('model').value || saved.model; $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; })); if (next.models?.some(m => m.model === old)) $('model').value = old; else { const def = next.models?.find(m => m.isDefault); if (def) $('model').value = def.model; } efforts(); if (!restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort; updateModelLabel(); }
   setScreen(screen); renderMessages(next); renderQueue();
-  $('stop').hidden = !next.busy; $('send').disabled = sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').textContent = next.busy ? '↥' : '↑'; $('new').disabled = !!next.busy || !!next.queue?.length;
+  $('stop').hidden = !next.busy; $('send').disabled = sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').textContent = next.busy ? '↥' : '↑';
   if (!restored && next.recents?.length) { restored = true; if (saved.screen === 'chat' && saved.threadId && next.recents.some(chat => chat.id === saved.threadId)) openChat(saved.threadId); }
 }
 function renderAttachments(items) {
@@ -181,6 +184,7 @@ function renderAttachments(items) {
   for (const item of items) { const row = document.createElement('div'); row.className = 'attachment'; if (item.kind === 'image' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.preview || '')) { const image = document.createElement('img'); image.src = item.preview; image.alt = item.label; row.append(image); } const label = document.createElement('span'); label.textContent = item.label; row.append(label, button('×', () => emit('detach', { id: item.id }))); target.append(row); }
 }
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'toolbar') toolbarAction(data.action);
   if (data.type === 'state') render(data.state);
   if (data.type === 'error') { sending = false; openingId = null; $('send').disabled = screen === 'chat' && !!state.externalActive; notice(data.message, true); }
   if (data.type === 'notice') notice(data.message);
