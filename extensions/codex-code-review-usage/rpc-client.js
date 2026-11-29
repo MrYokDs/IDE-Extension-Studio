@@ -28,7 +28,11 @@ class CodexRPC extends EventEmitter {
           } else if (message.id != null) {
             const request = this.pending.get(message.id); if (!request) continue;
             this.pending.delete(message.id); clearTimeout(request.timer);
-            if (message.error) { const error = new Error(`Codex ${request.method} failed (${message.error.code ?? 'runtime error'}).`); error.code = message.error.code; request.reject(error); }
+            if (message.error) {
+              const ownership = /another app|another client|already.*(?:running|owned)|ownership|lease.*held/i.test(String(message.error.message || ''));
+              const error = new Error(ownership ? 'This chat is open in another app. Stop or close it there, then retry here. It was not taken over.' : `Codex ${request.method} failed (${message.error.code ?? 'runtime error'}).`);
+              error.code = message.error.code; if (ownership) error.kind = 'externalOwner'; request.reject(error);
+            }
             else request.resolve(message.result);
           }
         }

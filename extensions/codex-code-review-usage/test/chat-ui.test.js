@@ -1,0 +1,69 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const { imageAttachment } = require('../chat-view');
+function harness(saved = {}) {
+  const dom = new JSDOM(fs.readFileSync(path.join(__dirname, '../media/chat.html'), 'utf8'), { runScripts: 'outside-only', url: 'https://local-extension.invalid/' });
+  const { window } = dom, posted = []; let persisted;
+  window.acquireVsCodeApi = () => ({ getState: () => saved, setState: state => { persisted = state; }, postMessage: message => posted.push(message) });
+  window.eval(fs.readFileSync(path.join(__dirname, '../media/chat.js'), 'utf8'));
+  const state = { account: { type: 'chatgpt', plan: 'edu' }, models: [{ id: 'a', model: 'a', name: 'Model A', isDefault: true, efforts: ['low', 'high'], defaultEffort: 'low' }], groups: [{ id: 'p', name: 'Project', threads: [{ id: 'one', name: 'First chat', updatedAt: 1 }] }], recents: [{ id: 'one', name: 'First chat', updatedAt: 1 }, { id: 'two', name: 'Second chat', updatedAt: 2 }], thread: null, items: [], busy: false, queue: [] };
+  const dispatch = data => window.dispatchEvent(new window.MessageEvent('message', { data }));
+  return { window, posted, state, dispatch, persisted: () => persisted, $: id => window.document.getElementById(id), render: patch => { Object.assign(state, patch); dispatch({ type: 'state', state: structuredClone(state) }); }, close: () => window.close() };
+}
+test('selecting a chat replaces the list with a full conversation; Back restores the list and home composer starts a new chat', () => {
+  const h = harness(); try {
+    h.render({}); assert.equal(h.$('messages').hidden, true); assert.equal(h.$('projects').hidden, false);
+    h.window.document.querySelector('.project .chat-row').click(); assert.equal(h.posted.at(-1).id, 'one');
+    h.render({ thread: { id: 'one', name: 'First chat', cwd: 'F:/project' }, items: [{ id: 'u', type: 'userMessage', text: 'Hello' }] });
+    assert.equal(h.$('projects').hidden, true); assert.equal(h.$('messages').hidden, false); assert.equal(h.$('heading').textContent, 'First chat'); assert.equal(h.$('back').hidden, false);
+    h.$('back').click(); assert.equal(h.$('projects').hidden, false); assert.equal(h.$('messages').hidden, true); assert.equal(h.$('heading').textContent, 'Chats');
+    h.$('input').value = 'Start separately'; h.$('send').click(); assert.equal(h.posted.at(-1).type, 'send'); assert.equal(h.posted.at(-1).newThread, true);
+  } finally { h.close(); }
+});
+test('streaming preserves DOM nodes, renders safe Markdown, and collapses tool activity instead of filling the transcript', () => {
+  const h = harness(); try {
+    const items = [{ id: 'u', type: 'userMessage', text: 'Question' }, { id: 'tool', type: 'commandExecution', text: 'npm test', status: 'completed' }, { id: 'tool2', type: 'mcpToolCall', text: 'server.tool', status: 'completed' }, { id: 'a', type: 'agentMessage', text: '**Answer**\n\n- Item\n\n```js\nconst x = 1;\n```\n<img src=x onerror=alert(1)>' }];
+    h.render({ thread: { id: 'one', name: 'First chat' }, items });
+    assert.equal(h.window.document.querySelectorAll('.activity').length, 1); assert.equal(h.window.document.querySelector('.activity').open, false); assert.equal(h.window.document.querySelectorAll('.tool-row').length, 2);
+    assert.equal(h.window.document.querySelector('.agentMessage strong').textContent, 'Answer'); assert.equal(h.window.document.querySelectorAll('.agentMessage img').length, 0); assert.equal(h.window.document.querySelectorAll('.agentMessage ul li').length, 1);
+    const row = h.window.document.querySelector('.agentMessage'); items[3] = { ...items[3], text: items[3].text + '\nMore' }; h.render({ items }); assert.equal(h.window.document.querySelector('.agentMessage'), row);
+    h.window.document.querySelector('.code-heading button').click(); assert.equal(h.posted.at(-1).type, 'copy'); assert.match(h.posted.at(-1).text, /const x/);
+    h.render({ items: [{ id: 'safe', type: 'agentMessage', text: '['.repeat(30000) }] }); assert.equal(h.window.document.querySelectorAll('.agentMessage a').length, 0);
+  } finally { h.close(); }
+});
+test('busy composer queues follow-ups, preserves a newly typed draft on acknowledgement and shows removable queued messages', () => {
+  const h = harness(); try {
+    h.render({ thread: { id: 'one', name: 'Chat' }, busy: true }); assert.equal(h.$('send').hidden, false); assert.equal(h.$('send').title, 'Queue follow-up'); assert.equal(h.$('stop').hidden, false);
+    h.$('input').value = 'Next task'; h.$('send').click(); assert.equal(h.posted.at(-1).text, 'Next task');
+    h.$('input').value = 'New draft'; h.dispatch({ type: 'sent', queued: true }); assert.equal(h.$('input').value, 'New draft');
+    h.render({ queue: [{ id: 'q', text: 'Next task' }], queuePaused: true }); assert.equal(h.$('queued').hidden, false);
+    h.$('queued').querySelector('[aria-label="Remove queued message"]').click(); assert.equal(h.posted.at(-1).type, 'removeQueued'); assert.equal(h.posted.at(-1).id, 'q');
+  } finally { h.close(); }
+});
+test('model popover, external ownership notice and live search are functional', () => {
+  const h = harness(); try {
+    h.render({}); h.$('model-button').click(); assert.equal(h.$('model-menu').hidden, false); h.$('effort').value = 'high'; h.$('effort').dispatchEvent(new h.window.Event('change')); assert.match(h.$('model-label').textContent, /high/);
+    h.$('search-toggle').click(); h.$('search').value = 'Second'; h.$('search').dispatchEvent(new h.window.Event('input')); assert.equal(h.window.document.querySelectorAll('.chat-row').length, 1);
+    h.render({ thread: { id: 'one', name: 'First chat' }, externalActive: true }); assert.equal(h.$('locked').hidden, false); assert.equal(h.$('send').disabled, true);
+    h.$('retry').click(); assert.equal(h.posted.at(-1).type, 'open'); assert.equal(h.posted.at(-1).id, 'one');
+  } finally { h.close(); }
+});
+test('image attachments validate MIME signatures, reject executable/SVG data and display removable previews', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Zl8AAAAASUVORK5CYII=';
+  const image = imageAttachment(png, 'pixel.png'); assert.equal(image.kind, 'image');
+  assert.throws(() => imageAttachment('data:image/svg+xml;base64,PHN2Zy8+'), /PNG/);
+  assert.throws(() => imageAttachment('data:image/png;base64,ZXhlY3V0YWJsZQ=='), /does not match/);
+  const h = harness(); try { h.render({}); h.dispatch({ type: 'attachments', items: [{ id: image.id, label: image.label, kind: image.kind, preview: png }] }); assert.equal(h.$('attachments').hidden, false); assert.equal(h.$('attachments').querySelectorAll('img').length, 1); h.$('attachments').querySelector('button').click(); assert.equal(h.posted.at(-1).type, 'detach'); } finally { h.close(); }
+});
+test('conversation becomes visible before scrolling to its latest message', () => {
+  const h = harness(); try {
+    Object.defineProperty(h.$('messages'), 'scrollHeight', { get: () => h.$('messages').hidden ? 0 : 2000 });
+    Object.defineProperty(h.$('messages'), 'clientHeight', { get: () => 600 });
+    h.render({}); h.render({ thread: { id: 'one', name: 'Chat' }, items: [{ id: 'a', type: 'agentMessage', text: 'Latest' }] });
+    assert.equal(h.$('messages').hidden, false); assert.equal(h.$('messages').scrollTop, 2000);
+  } finally { h.close(); }
+});

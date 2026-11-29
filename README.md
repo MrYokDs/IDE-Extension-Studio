@@ -4,7 +4,7 @@ Home of **Codex Code Review & Usage**, a VS Code-compatible extension developed 
 
 ## Features
 
-- **0.7.0 preview:** independently authored Codex Chat sidebar with desktop project groups, recents, paged history, model selection, streaming, stop, IDE context and explicit approvals. Full parity with every official-extension feature is still in progress; see the extension README before replacing an existing setup.
+- **0.7.1 preview:** independently authored Codex Chat sidebar with desktop project groups, recents, paged history, model selection, streaming, stop, IDE context and explicit approvals. Full parity with every official-extension feature is still in progress; see the extension README before replacing an existing setup.
 - Read-only code review using recorded change batches: pinned filename-only tabs, first file selected, single-column diffs.
 - Codex five-hour and weekly quotas, monthly credit usage when available, and model catalog display.
 - Independent Antigravity IDE quota dashboard and status bar on Windows, without antigravityQuota. Antigravity IDE must be running and signed in; the separate white-icon desktop app is not required.
@@ -17,11 +17,12 @@ See [extension documentation](extensions/codex-code-review-usage/README.md) for 
 
 ## Development
 
-Requirements: Node.js 20+ and Python 3. No npm dependencies are required for the extension or tests.
+Development requirements: Node.js 26+ and Python 3. Run `npm ci` to install the DOM test dependency. The packaged extension itself has no npm runtime dependencies.
 
 ```sh
+npm ci
 npm test
-python extensions/codex-code-review-usage/package_vsix.py releases/code-review-usage-0.7.0-preview.vsix
+python extensions/codex-code-review-usage/package_vsix.py releases/code-review-usage-0.7.1-preview.vsix
 ```
 
 Install the generated VSIX using **Extensions: Install from VSIX** and reload the IDE. The packager requires a new output filename for each build.

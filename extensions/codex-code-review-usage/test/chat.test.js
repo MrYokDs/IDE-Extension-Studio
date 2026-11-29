@@ -29,6 +29,9 @@ test('RPC handles split UTF-8, server requests and rejects outstanding calls on 
   const bytes = Buffer.from(JSON.stringify({ id, result: { text: 'ภาษาไทย' } }) + '\n');
   for (const byte of bytes) child.stdout.emit('data', Buffer.from([byte]));
   assert.deepEqual(await p, { text: 'ภาษาไทย' });
+  const owned = rpc.request('thread/resume');
+  child.stdout.emit('data', Buffer.from(JSON.stringify({ id: written.at(-1).id, error: { code: -32000, message: 'This chat is open in another app; secret-detail-must-not-leak' } }) + '\n'));
+  await assert.rejects(owned, error => error.kind === 'externalOwner' && !error.message.includes('secret-detail'));
   child.stdout.emit('data', Buffer.from('{"id":900,"method":"unsupported","params":{}}\n'));
   assert.equal(written.at(-1).error.code, -32601);
   const waiting = rpc.request('thread/read'); rpc.close(); await assert.rejects(waiting, /closed/); assert.equal(rpc.pending.size, 0);
@@ -76,7 +79,7 @@ test('untrusted workspace cannot infer and foreign or unknown approval requests 
   assert.ok(!calls.some(c => c.method === 'turn/start'));
   await service.serverRequest({ id: 1, method: 'item/fileChange/requestApproval', params: { threadId: 'foreign' } });
   assert.equal(responses[0][1].decision, 'decline');
-  await service.serverRequest({ id: 2, method: 'item/permissions/requestApproval', params: {} });
+  await service.serverRequest({ id: 2, method: 'item/unknown/requestApproval', params: {} });
   assert.equal(responses[1][2].code, -32601); service.dispose();
 });
 test('history item projection excludes private raw tool payloads', () => {
@@ -90,4 +93,68 @@ test('native project IDs are joined through local-host desktop aliases and new c
   assert.equal(service.groups.length, 1); assert.equal(service.groups[0].id, 'native'); assert.equal(service.groups[0].threads.length, 1);
   await service.send({ text: 'Hello', model: 'model' });
   assert.equal(calls.find(c => c.method === 'thread/start').params.projectId, 'native'); service.dispose();
+});
+test('queued follow-ups run in order only after successful completion and stop pauses the queue', async () => {
+  const { service, rpc, calls } = harness(); await service.refresh();
+  await service.send({ text: 'First', model: 'model' }); service.enqueue({ text: 'Second', model: 'model' });
+  assert.equal(service.queue.length, 1); assert.equal(calls.filter(c => c.method === 'turn/start').length, 1);
+  rpc.emit('notification', { method: 'turn/completed', params: { threadId: 'chat', turn: { status: 'completed' } } });
+  await new Promise(setImmediate); assert.equal(calls.filter(c => c.method === 'turn/start').length, 2); assert.equal(service.queue.length, 0);
+  service.enqueue({ text: 'Third', model: 'model' }); await service.stop();
+  rpc.emit('notification', { method: 'turn/completed', params: { threadId: 'chat', turn: { status: 'interrupted' } } });
+  await new Promise(setImmediate); assert.equal(calls.filter(c => c.method === 'turn/start').length, 2); assert.equal(service.queuePaused, true);
+  await service.resumeQueue(); assert.equal(calls.filter(c => c.method === 'turn/start').length, 3); assert.equal(service.queue.length, 0); service.dispose();
+});
+test('image payloads are sent only with user input, reject remote URLs and preserve sandbox under auto review', async () => {
+  const { service, calls } = harness(); await service.refresh();
+  await assert.rejects(service.send({ text: 'Inspect', images: ['https://external.invalid/image.png'] }), /Attach up to four/);
+  assert.equal(calls.some(c => c.method === 'turn/start'), false);
+  await service.send({ text: 'Inspect', images: ['data:image/png;base64,iVBORw0KGgo='], mode: 'auto-review' });
+  const turn = calls.find(c => c.method === 'turn/start'); assert.equal(turn.params.input[1].type, 'image'); assert.equal(turn.params.approvalsReviewer, 'auto_review'); assert.equal(turn.params.sandboxPolicy.type, 'workspaceWrite'); assert.equal(turn.params.sandboxPolicy.networkAccess, false);
+  assert.ok(!JSON.stringify(service.snapshot()).includes('iVBORw0KGgo=')); service.dispose();
+});
+test('stopping while thread creation is pending prevents inference from starting', async () => {
+  const { service, rpc, calls } = harness(); await service.refresh();
+  const request = rpc.request; let resume;
+  rpc.request = (method, params) => method === 'thread/start' ? new Promise(resolve => { resume = resolve; }) : request(method, params);
+  const sending = service.send({ text: 'Will cancel' }); await new Promise(setImmediate); await service.stop();
+  resume({ thread: { id: 'chat', name: 'Chat', cwd: 'F:/project' } }); await assert.rejects(sending, /cancelled before/);
+  assert.equal(calls.some(c => c.method === 'turn/start'), false); assert.equal(service.busy, false); service.dispose();
+});
+test('opening chats concurrently cannot replace the last selection with a late response', async () => {
+  const { service, rpc } = harness(); await service.refresh(); service.threads.set('other', { id: 'other' });
+  const request = rpc.request; const pending = new Map();
+  rpc.request = (method, params) => method === 'thread/read' ? new Promise(resolve => pending.set(params.threadId, resolve)) : request(method, params);
+  const first = service.openThread('chat'); await new Promise(setImmediate); const second = service.openThread('other'); await new Promise(setImmediate);
+  pending.get('other')({ thread: { id: 'other', cwd: 'F:/project' } }); await second;
+  pending.get('chat')({ thread: { id: 'chat', cwd: 'F:/project' } }); await first;
+  assert.equal(service.thread.id, 'other'); service.dispose();
+});
+test('rename and archive accept only listed threads and use runtime management methods', async () => {
+  const { service, calls } = harness(); await service.refresh();
+  await assert.rejects(service.rename('missing', 'Name'), /listed chat/);
+  await service.rename('chat', 'Renamed'); assert.ok(calls.some(c => c.method === 'thread/name/set' && c.params.name === 'Renamed'));
+  await service.archive('chat'); assert.ok(calls.some(c => c.method === 'thread/archive' && c.params.threadId === 'chat')); service.dispose();
+});
+test('additional permissions require an explicit decision for the active turn and never grant session scope', async () => {
+  const { service, responses } = harness({ approvePermissions: async () => true }); await service.refresh(); await service.send({ text: 'Task' });
+  const permissions = { network: { enabled: true } };
+  await service.serverRequest({ id: 1, method: 'item/permissions/requestApproval', params: { threadId: 'chat', turnId: 'turn', permissions } });
+  assert.deepEqual(responses[0][1], { permissions, scope: 'turn' });
+  await service.serverRequest({ id: 2, method: 'item/permissions/requestApproval', params: { threadId: 'chat', turnId: 'stale', permissions } });
+  assert.deepEqual(responses[1][1], { permissions: {}, scope: 'turn' }); service.dispose();
+});
+test('sign out clears account and local view state and cannot run while a task is active', async () => {
+  const { service, calls } = harness(); await service.refresh(); await service.openThread('chat');
+  await service.logout(); assert.equal(service.account, null); assert.equal(service.items.length, 0); assert.equal(service.threads.size, 0); assert.ok(calls.some(c => c.method === 'account/logout'));
+  await service.refresh(); await service.send({ text: 'Task' }); await assert.rejects(service.logout(), /Stop the task/); service.dispose();
+});
+test('normal account refresh notifications do not warn or pause follow-ups, but real sign-out does', async () => {
+  const { service, rpc } = harness(); const notices = []; service.on('notice', text => notices.push(text)); await service.refresh();
+  rpc.emit('notification', { method: 'account/updated', params: { authMode: 'chatgpt', planType: 'edu' } }); assert.equal(notices.length, 0); assert.equal(service.queuePaused, false);
+  rpc.emit('notification', { method: 'account/updated', params: { authMode: null } }); assert.equal(notices.length, 1); assert.equal(service.queuePaused, true); service.dispose();
+});
+test('model selection emits only catalog names and does not make an inference request', async () => {
+  const { service, calls } = harness(); const names = []; service.on('modelSelected', name => names.push(name)); await service.refresh();
+  service.selectModel('model'); service.selectModel('untrusted-label'); assert.deepEqual(names, ['Model']); assert.equal(calls.some(c => c.method === 'turn/start'), false); service.dispose();
 });

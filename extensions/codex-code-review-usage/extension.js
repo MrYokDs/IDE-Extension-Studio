@@ -12,7 +12,7 @@ const { installAntigravityView } = require('./antigravity-view');
 const { createUsageDashboard } = require('./dashboard-panel');
 function activate(context) {
   installAntigravityView(vscode, context);
-  installCodexChat(vscode, context);
+  const chat = installCodexChat(vscode, context);
   installCodexProjects(vscode, context);
   const changed = new vscode.EventEmitter();
   const output = vscode.window.createOutputChannel('Codex Code Review & Usage');
@@ -35,6 +35,11 @@ function activate(context) {
   let codexUsage = null;
   let codexError = null;
   let displayModel = context.workspaceState.get('codexUsage.displayModel', '');
+  chat?.on('modelSelected', name => {
+    displayModel = name;
+    context.workspaceState.update('codexUsage.displayModel', name).catch(() => {});
+    updateUsageStatus();
+  });
   const dashboard = createUsageDashboard(vscode, {
     commandUris: ['codexUsage.refresh', 'antigravityUsage.open'], render: renderUsageDashboard, refresh: () => refreshUsage(false), onVisibilityChange: scheduleUsageRefresh
   });

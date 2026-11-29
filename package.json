@@ -1,11 +1,17 @@
 {
   "name": "ide-extension-studio",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "workspaces": [
     "extensions/*"
   ],
   "scripts": {
-    "test": "node --test extensions/codex-code-review-usage/test/core.test.js extensions/codex-code-review-usage/test/extension.test.js extensions/codex-code-review-usage/test/usage.test.js extensions/codex-code-review-usage/test/dashboard.test.js extensions/codex-code-review-usage/test/antigravity.test.js extensions/codex-code-review-usage/test/projects.test.js extensions/codex-code-review-usage/test/proxy.test.js extensions/codex-code-review-usage/test/chat.test.js"
+    "test": "node --test extensions/codex-code-review-usage/test/core.test.js extensions/codex-code-review-usage/test/extension.test.js extensions/codex-code-review-usage/test/usage.test.js extensions/codex-code-review-usage/test/dashboard.test.js extensions/codex-code-review-usage/test/antigravity.test.js extensions/codex-code-review-usage/test/projects.test.js extensions/codex-code-review-usage/test/proxy.test.js extensions/codex-code-review-usage/test/chat.test.js extensions/codex-code-review-usage/test/chat-ui.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   }
 }

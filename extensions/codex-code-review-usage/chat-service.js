@@ -1,5 +1,6 @@
 'use strict';
 const { EventEmitter } = require('node:events');
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { CodexRPC } = require('./rpc-client');
 const { resolveRuntime } = require('./runtime');
@@ -7,16 +8,17 @@ const { readDesktopProjects, groupProjectThreads } = require('./desktop-projects
 function visibleItem(item) {
   if (!item || typeof item.id !== 'string') return null;
   const type = item.type;
-  const text = type === 'userMessage' ? (item.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n')
+  const text = type === 'userMessage' ? (item.content || []).map(c => c.type === 'text' ? c.text : ['image', 'localImage'].includes(c.type) ? '[Image attachment]' : '').filter(Boolean).join('\n')
     : type === 'agentMessage' || type === 'plan' ? item.text || ''
       : type === 'commandExecution' ? `${item.command || ''}\n${item.aggregatedOutput || ''}`
         : type === 'fileChange' ? (item.changes || []).map(c => `${c.path}\n${c.diff || ''}`).join('\n\n')
+          : type === 'mcpToolCall' ? `${item.server || ''}.${item.tool || ''}\n${(Array.isArray(item.result?.content) ? item.result.content : []).filter(c => c.type === 'text').map(c => c.text).join('\n')}`
           : type === 'reasoning' ? (item.summary || []).map(x => typeof x === 'string' ? x : x.text || '').join('\n')
             : item.status || '';
-  return { id: item.id, type, text: String(text).slice(0, 500000), status: item.status || '' };
+  return { id: item.id, type, text: String(text).slice(0, 500000), status: item.status || '', ...(item.phase ? { phase: item.phase } : {}) };
 }
 class ChatService extends EventEmitter {
-  constructor(options = {}) { super(); this.options = options; this.disposed = false; this.thread = null; this.items = []; this.activeTurn = null; this.busy = false; this.models = []; this.account = null; this.groups = []; this.threads = new Map(); }
+  constructor(options = {}) { super(); this.options = options; this.disposed = false; this.thread = null; this.items = []; this.activeTurn = null; this.busy = false; this.models = []; this.account = null; this.groups = []; this.threads = new Map(); this.queue = []; this.queuePaused = false; this.navigation = 0; }
   async connect() {
     if (this.disposed) throw Error('Chat is closed.');
     if (this.connecting) return this.connecting;
@@ -25,13 +27,14 @@ class ChatService extends EventEmitter {
       const rpc = this.rpc = this.options.rpcFactory ? this.options.rpcFactory() : new CodexRPC(resolveRuntime({ executable: this.options.executable?.() }));
       rpc.on('notification', message => this.notification(message));
       rpc.on('request', request => this.serverRequest(request));
-      rpc.on('disconnect', () => { this.busy = false; this.activeTurn = null; this.emit('update'); });
+      rpc.on('disconnect', () => { this.busy = false; this.activeTurn = null; this.queuePaused = true; this.emit('update'); });
       await rpc.start(); return rpc;
     })().catch(error => { this.rpc?.close(); throw error; }).finally(() => { this.connecting = null; });
     return this.connecting;
   }
   async call(method, params) { return (await this.connect()).request(method, params); }
-  snapshot() { return { account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items, hasOlder: !!this.historyCursor, busy: this.busy, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  selectModel(id) { const model = this.models.find(model => model.id === id || model.model === id); if (model) this.emit('modelSelected', model.name); }
+  snapshot() { return { account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
   async refresh() {
     const account = await this.call('account/read', { refreshToken: false });
     // Only display account kind/plan; never forward access tokens or raw authentication responses.
@@ -74,10 +77,13 @@ class ChatService extends EventEmitter {
   }
   async openThread(id) {
     if (this.busy) throw Error('Stop the current task before switching chats.');
+    if (this.queue.length) throw Error('Clear the queued follow-ups before switching chats.');
     if (!this.threads.has(id)) throw Error('Refresh and choose a chat from the list.');
+    const navigation = ++this.navigation;
     const result = await this.call('thread/read', { threadId: id, includeTurns: false });
     const history = await this.call('thread/turns/list', { threadId: id, limit: 10, sortDirection: 'desc', itemsView: 'full' });
-    this.thread = result.thread; this.historyCursor = history.nextCursor;
+    if (navigation !== this.navigation) return;
+    this.thread = result.thread; this.externalActive = result.thread.status?.type === 'active'; this.historyCursor = history.nextCursor;
     this.items = [...(history.data || [])].reverse().flatMap(t => t.items || []).map(visibleItem).filter(Boolean); this.emit('update');
   }
   async older() {
@@ -90,51 +96,102 @@ class ChatService extends EventEmitter {
     this.items.unshift(...[...(result.data || [])].reverse().flatMap(t => t.items || []).map(visibleItem).filter(item => item && !known.has(item.id)));
     this.emit('update');
   }
-  async newChat() { if (this.busy) throw Error('Stop the current task before starting another chat.'); this.thread = null; this.historyCursor = null; this.items = []; this.emit('update'); }
+  async newChat() { if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups first.'); this.navigation++; this.externalActive = false; this.queuePaused = false; this.thread = null; this.historyCursor = null; this.items = []; this.emit('update'); }
+  async rename(id, name) {
+    if (!this.threads.has(id) || typeof name !== 'string' || !name.trim() || name.length > 200) throw Error('Choose a listed chat and a name under 200 characters.');
+    await this.call('thread/name/set', { threadId: id, name: name.trim() });
+    this.threads.get(id).name = name.trim(); if (this.thread?.id === id) this.thread.name = name.trim(); await this.refreshThreads();
+  }
+  async archive(id) {
+    if (this.busy || this.queue.length || !this.threads.has(id)) throw Error('Stop the task and clear queued follow-ups before archiving.');
+    await this.call('thread/archive', { threadId: id }); if (this.thread?.id === id) await this.newChat(); await this.refreshThreads();
+  }
+  enqueue(input) {
+    if (!this.thread || this.externalActive) throw Error('Open a chat before queuing a follow-up.');
+    if (this.queue.length >= 8) throw Error('The follow-up queue is full (8 messages).');
+    this.validateInput(input);
+    const payloadSize = value => (value.images || []).reduce((n, image) => n + image.length, 0);
+    if (this.queue.reduce((n, q) => n + payloadSize(q.input), payloadSize(input)) > 24 * 1024 * 1024) throw Error('Queued images exceed the memory limit. Wait for the current queue first.');
+    this.queue.push({ id: `queue-${randomUUID()}`, threadId: this.thread.id, input });
+    this.emit('update');
+  }
+  removeQueued(id) { this.queue = this.queue.filter(q => q.id !== id); this.emit('update'); }
+  async drainQueue() {
+    if (this.busy || this.sendingTurn || this.draining || this.queuePaused || !this.queue.length || this.disposed) return;
+    const queued = this.queue[0]; if (queued.threadId !== this.thread?.id) return;
+    this.draining = true;
+    try { await this.send(queued.input); this.queue = this.queue.filter(q => q.id !== queued.id); }
+    catch (error) { this.queuePaused = true; this.emit('notice', error.message); }
+    finally { this.draining = false; this.emit('update'); if (!this.busy && this.queue.length && !this.queuePaused) setImmediate(() => this.drainQueue()); }
+  }
+  resumeQueue() { this.queuePaused = false; this.emit('update'); return this.drainQueue(); }
+  validateInput({ text = '', images = [] }) {
+    if (!Array.isArray(images)) throw Error('Invalid image attachments.');
+    if (typeof text !== 'string' || text.length > 200000 || (!text.trim() && !images.length)) throw Error('Enter a message or attach an image (maximum 200,000 characters).');
+    if (!Array.isArray(images) || images.length > 4 || images.some(image => typeof image !== 'string' || !/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 8 * 1024 * 1024) || images.reduce((n, s) => n + s.length, 0) > 20 * 1024 * 1024) throw Error('Attach up to four PNG/JPEG/GIF/WebP images, 15 MB total.');
+  }
   async login() {
-    if (this.busy) throw Error('Stop the current task before signing in.');
+    if (this.busy || this.queue.length) throw Error('Stop the current task and clear queued follow-ups before signing in.');
     const result = await this.call('account/login/start', { type: 'chatgpt' });
     if (typeof result.authUrl !== 'string') throw Error('This runtime did not provide a browser sign-in URL.');
     const url = new URL(result.authUrl);
     if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com') throw Error('Unsupported sign-in destination.');
     await this.options.openLogin(url.toString());
   }
-  async send({ text, model, effort, mode = 'workspace-write', context = '' }) {
+  async logout() {
+    if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups before signing out.');
+    await this.call('account/logout'); this.account = null; this.models = []; this.groups = []; this.threads.clear(); await this.newChat();
+  }
+  async send({ text = '', model, effort, mode = 'workspace-write', context = '', images = [] }) {
     if (this.busy) throw Error('Wait for the current task or stop it first.');
     if (!this.options.trusted?.()) throw Error('Trust this workspace before running Codex.');
-    if (typeof text !== 'string' || !text.trim() || text.length > 200000) throw Error('Enter a message under 200,000 characters.');
+    if (this.externalActive) throw Error('This chat is active in another app. Stop it there, then refresh this chat to continue here.');
+    this.validateInput({ text, images });
     const folders = this.options.workspaceFolders?.() || [];
     const cwd = this.thread?.cwd || folders[0];
     const same = (a, b) => process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
     if (!cwd || !folders.some(folder => same(folder, cwd))) throw Error('Open this chat’s working folder in the IDE before sending.');
     const selected = this.models.find(m => m.model === model || m.id === model) || this.models.find(m => m.isDefault) || this.models[0];
     if (!selected) throw Error('Refresh the model list before sending.');
-    if (!['read-only', 'workspace-write'].includes(mode)) throw Error('Unsupported permission mode.');
+    this.selectModel(selected.id);
+    if (!['read-only', 'workspace-write', 'auto-review'].includes(mode)) throw Error('Unsupported permission mode.');
     const reviewInstructions = this.options.reviewInstructions?.();
-    const sandbox = mode, policy = { approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox, cwd, model: selected.model, ...(reviewInstructions ? { developerInstructions: reviewInstructions } : {}) };
-    this.busy = true; this.emit('update');
+    const reviewer = mode === 'auto-review' ? 'auto_review' : 'user';
+    const sandbox = mode === 'read-only' ? 'read-only' : 'workspace-write', policy = { approvalPolicy: 'on-request', approvalsReviewer: reviewer, sandbox, cwd, model: selected.model, ...(reviewInstructions ? { developerInstructions: reviewInstructions } : {}) };
+    this.busy = true; this.sendingTurn = true; this.stopRequested = false; this.emit('update');
     try {
       const project = this.runtimeProjects?.find(project => project.roots.some(root => same(root, cwd)));
+      const isNew = !this.thread;
       const response = this.thread ? await this.call('thread/resume', { threadId: this.thread.id, ...policy, excludeTurns: true }) : await this.call('thread/start', { ...policy, ...(project ? { projectId: project.id } : {}) });
-      this.thread = { ...response.thread, name: response.thread.name || text.slice(0, 70) };
-      const input = [{ type: 'text', text: text.trim() + (context ? `\n\nIDE context supplied by the user:\n${context.slice(0, 60000)}` : '') }];
-      this.items.push({ id: `local-${Date.now()}`, type: 'userMessage', text: text.trim() });
-      const turn = await this.call('turn/start', { threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy: mode === 'read-only' ? { type: 'readOnly' } : { type: 'workspaceWrite', writableRoots: folders, networkAccess: false } });
+      this.thread = { ...response.thread, name: response.thread.name || text.slice(0, 70) || 'Image chat' };
+      if (this.stopRequested) throw Error('Task cancelled before generation started.');
+      if (isNew) await this.call('thread/name/set', { threadId: this.thread.id, name: this.thread.name });
+      this.threads.set(this.thread.id, { id: this.thread.id, name: this.thread.name, cwd, updatedAt: Date.now() / 1000, projectId: project?.id });
+      const input = [{ type: 'text', text: (text.trim() || 'Please inspect the attached image.') + (context ? `\n\nIDE context supplied by the user:\n${context.slice(0, 60000)}` : '') }, ...images.map(url => ({ type: 'image', url }))];
+      this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: text.trim() + (images.length ? `\n[${images.length} image attachment${images.length === 1 ? '' : 's'}]` : '') });
+      const turn = await this.call('turn/start', { threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), approvalPolicy: 'on-request', approvalsReviewer: reviewer, sandboxPolicy: mode === 'read-only' ? { type: 'readOnly' } : { type: 'workspaceWrite', writableRoots: folders, networkAccess: false } });
       if (this.busy) this.activeTurn = turn.turn?.id || this.activeTurn;
+      if (this.stopRequested && this.activeTurn) await this.stop();
       this.emit('update');
     } catch (error) {
+      if (error.kind === 'externalOwner') this.externalActive = true;
       if (this.activeTurn && this.thread && !this.rpc?.closed) {
         try { await this.rpc.request('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); } catch {}
       }
-      this.busy = false; this.activeTurn = null; this.emit('update'); throw error;
-    }
+      this.busy = false; this.activeTurn = null; this.queuePaused = true; this.emit('update'); throw error;
+    } finally { this.sendingTurn = false; if (this.queue.length && !this.busy) queueMicrotask(() => this.drainQueue()); }
   }
-  async stop() { if (this.thread && this.activeTurn) await this.call('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); }
+  async stop() { this.stopRequested = true; this.queuePaused = true; this.emit('update'); if (this.thread && this.activeTurn) await this.call('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); }
   notification({ method, params: p = {} }) {
     if (method === 'account/login/completed') { this.emit('login', { success: p.success === true }); return; }
+    if (method === 'account/updated') {
+      const mode = p.authMode === 'chatgptAuthTokens' ? 'chatgpt' : p.authMode;
+      if (!this.account || !Object.hasOwn(p, 'authMode') || (mode === this.account.type && (typeof p.planType !== 'string' || p.planType === this.account.plan))) return;
+      this.queuePaused = true; this.emit('notice', 'Codex sign-in changed. Refresh account status before continuing; queued follow-ups are paused.'); this.emit('update'); return;
+    }
     if (!this.thread || p.threadId !== this.thread.id) return;
     if (method === 'turn/started') { this.activeTurn = p.turn?.id; this.busy = true; }
-    if (method === 'turn/completed') { this.busy = false; this.activeTurn = null; }
+    if (method === 'turn/completed') { this.busy = false; this.activeTurn = null; if (p.turn?.status !== 'completed') this.queuePaused = true; else queueMicrotask(() => this.drainQueue()); }
     if (method === 'item/started' || method === 'item/completed') {
       const item = visibleItem(p.item);
       if (item && item.type !== 'userMessage') { const index = this.items.findIndex(x => x.id === item.id); if (index < 0) this.items.push(item); else this.items[index] = item; }
@@ -152,8 +209,13 @@ class ChatService extends EventEmitter {
     try {
       const p = request.params || {};
       if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(request.method)) {
-        const decision = this.thread && p.threadId === this.thread.id && this.busy ? await this.options.approve?.(request.method, p) : 'decline';
+        const decision = this.thread && p.threadId === this.thread.id && this.busy && (!this.activeTurn || p.turnId === this.activeTurn) ? await this.options.approve?.(request.method, p) : 'decline';
         rpc.respond(request.id, { decision: decision === 'accept' ? 'accept' : 'decline' });
+      } else if (request.method === 'item/permissions/requestApproval') {
+        const permissions = {};
+        for (const key of ['fileSystem', 'network']) if (p.permissions?.[key] != null) permissions[key] = p.permissions[key];
+        const accepted = this.thread?.id === p.threadId && this.busy && (!this.activeTurn || p.turnId === this.activeTurn) && JSON.stringify(permissions).length <= 12000 && await this.options.approvePermissions?.(permissions, p);
+        rpc.respond(request.id, { permissions: accepted === true ? permissions : {}, scope: 'turn' });
       } else if (request.method === 'item/tool/requestUserInput' && this.thread && p.threadId === this.thread.id) {
         rpc.respond(request.id, { answers: await this.options.ask?.(p.questions || []) || {} });
       } else {

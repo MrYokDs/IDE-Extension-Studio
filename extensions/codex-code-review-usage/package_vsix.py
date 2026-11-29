@@ -16,7 +16,7 @@ manifest = f'''<?xml version="1.0" encoding="utf-8"?>
 <Assets><Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/media/icon.png" Addressable="true"/><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>'''
 with ZipFile(output, 'x', ZIP_DEFLATED) as archive:
     archive.writestr('extension.vsixmanifest', manifest)
-    archive.writestr('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="json" ContentType="application/json"/><Default Extension="js" ContentType="application/javascript"/><Default Extension="svg" ContentType="image/svg+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="md" ContentType="text/markdown"/><Default Extension="vsixmanifest" ContentType="text/xml"/></Types>')
+    archive.writestr('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="html" ContentType="text/html"/><Default Extension="json" ContentType="application/json"/><Default Extension="js" ContentType="application/javascript"/><Default Extension="svg" ContentType="image/svg+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="md" ContentType="text/markdown"/><Default Extension="vsixmanifest" ContentType="text/xml"/></Types>')
     for name in ['package.json', 'extension.js', 'core.js', 'usage.js', 'monthly-usage.js', 'backend-quota.js', 'backend-client.js', 'backend-transport.js', 'codex-auth.js', 'dashboard-panel.js', 'antigravity.js', 'antigravity-view.js', 'status-quota.js', 'projects.js', 'README.md']:
         archive.write(source / name, f'extension/{name}')
     for asset in (source / 'media').iterdir():
@@ -27,7 +27,7 @@ with ZipFile(output, 'x', ZIP_DEFLATED) as archive:
     archive.write(source / 'proxy-transport.js', 'extension/proxy-transport.js')
     for name in ['runtime.js', 'rpc-client.js', 'desktop-projects.js', 'chat-service.js', 'chat-view.js']:
         archive.write(source / name, f'extension/{name}')
-    for name in ['chat.js', 'chat.css']:
+    for name in ['chat.js', 'chat.css', 'chat.html']:
         archive.write(source / 'media' / name, f'extension/media/{name}')
 with ZipFile(output) as archive:
     assert archive.testzip() is None

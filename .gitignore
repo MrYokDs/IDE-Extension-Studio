@@ -4,6 +4,7 @@
 !/README.md
 !/AGENTS.md
 !/package.json
+!/package-lock.json
 !/extensions/
 /extensions/*
 !/extensions/codex-code-review-usage/

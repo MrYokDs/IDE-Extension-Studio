@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{nonce}}'; style-src {{cspSource}}; img-src {{cspSource}} data:;">
+<link href="{{style}}" rel="stylesheet"><title>Codex Chat</title>
+</head><body>
+<header class="chat-header">
+  <div class="heading"><button id="back" class="icon-button" title="Back to chats" aria-label="Back to chats" hidden>←</button><span id="heading">Chats</span></div>
+  <nav aria-label="Chat actions">
+    <button id="thread-menu" class="icon-button" title="Chat actions" aria-label="Chat actions" hidden>⋯</button>
+    <button id="search-toggle" class="icon-button" title="Search chats" aria-label="Search chats"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
+    <button id="refresh" class="icon-button" title="Refresh history" aria-label="Refresh history"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 0 6M4 4v6h6M12 7v5l3 2"/></svg></button>
+    <button id="settings" class="icon-button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="m9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="new" class="icon-button" title="New chat" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5H5v14h14v-7M10 14l1-4 8-8 3 3-8 8Z"/></svg></button>
+  </nav>
+</header>
+<section id="account" hidden><span id="plan">Not connected</span><button id="login">Sign in with ChatGPT</button></section>
+<div id="notice" role="status"></div>
+<section id="locked" role="status" hidden><strong>This chat is active in another app</strong><span>Stop it there, then refresh to continue here.</span><button id="retry">Retry</button></section>
+<section id="projects" aria-label="Chats and projects">
+  <input id="search" type="search" aria-label="Search chats" placeholder="Search chats…" hidden><div id="groups"></div>
+  <svg class="watermark" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 23c-2-13 16-18 22-8 10-4 20 7 15 16 10 7 3 24-9 20-7 10-23 7-25-4C5 48 1 30 16 23Z"/><path d="m24 27 6 6-6 6m12 0h8"/></svg>
+</section>
+<main id="messages" aria-label="Conversation" aria-live="polite" hidden></main>
+<section id="queued" aria-label="Queued follow-ups" hidden></section>
+<section id="composer" aria-label="Message composer">
+  <div id="working"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H4zM2 19h20"/></svg><span>Work locally</span><span id="folder"></span></div>
+  <div class="composer-card">
+    <div id="attachments" aria-label="Attachments" hidden></div>
+    <textarea id="input" aria-label="Message Codex" placeholder="Ask anything, @ to mention context…" rows="2"></textarea>
+    <footer>
+      <button id="attach" class="icon-button" title="Add files and context" aria-label="Add files and context">＋</button>
+      <select id="permissions" aria-label="Permissions" title="Permissions"><option value="workspace-write">Ask for approval</option><option value="auto-review">Approve for me</option><option value="read-only">Read only</option></select>
+      <div class="spacer"></div>
+      <button id="model-button" title="Choose model and reasoning effort"><span id="model-label">Choose model</span><span class="chevron">⌄</span></button>
+      <label class="context-toggle" title="Include selected code from the active IDE editor"><input type="checkbox" id="context"><span>IDE context</span></label>
+      <button id="send" title="Send message" aria-label="Send message">↑</button><button id="stop" title="Stop task" aria-label="Stop task" hidden>■</button>
+    </footer>
+  </div>
+  <div id="attach-menu" class="popover" hidden><button id="attach-code">Add selected code / active file</button><button id="attach-files">Attach text files…</button><button id="attach-images">Attach images…</button></div>
+  <div id="model-menu" class="popover model-menu" hidden><label>Model<select id="model" aria-label="Model"></select></label><label>Reasoning effort<select id="effort" aria-label="Reasoning effort"></select></label><button id="model-done">Done</button></div>
+</section>
+<script nonce="{{nonce}}" src="{{script}}"></script>
+</body></html>

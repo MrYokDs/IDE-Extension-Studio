@@ -1,8 +1,25 @@
 'use strict';
 const { randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { ChatService } = require('./chat-service');
+function imageAttachment(data, label = 'Image') {
+  if (typeof data !== 'string' || data.length > 8 * 1024 * 1024) throw Error('Images must be 5 MB or smaller.');
+  const match = data.match(/^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+=*)$/);
+  if (!match) throw Error('Use a PNG, JPEG, GIF or WebP image.');
+  const bytes = Buffer.from(match[2], 'base64');
+  if (bytes.length > 5 * 1024 * 1024) throw Error('Images must be 5 MB or smaller.');
+  const actual = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'png' : bytes[0] === 255 && bytes[1] === 216 ? 'jpeg' : /^GIF8[79]a/.test(bytes.toString('ascii', 0, 6)) ? 'gif' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
+  if (actual !== match[1]) throw Error('The file content does not match its image type.');
+  return { id: randomBytes(8).toString('hex'), kind: 'image', label: String(label).slice(0, 200), data };
+}
+async function readLimitedFile(filename, maximum) {
+  const chunks = []; let length = 0;
+  for await (const chunk of fs.createReadStream(filename)) { length += chunk.length; if (length > maximum) throw Error('The selected file exceeds the attachment size limit.'); chunks.push(chunk); }
+  return Buffer.concat(chunks);
+}
 function installCodexChat(vscode, context, options = {}) {
-  let view, timer, disposed = false, attached = '';
+  let view, timer, disposed = false, attachments = [];
   const folders = () => (vscode.workspace.workspaceFolders || []).map(f => f.uri.fsPath);
   const service = options.service || new ChatService({
     executable: () => vscode.workspace.getConfiguration('codexChat').get('executable', ''),
@@ -19,6 +36,7 @@ function installCodexChat(vscode, context, options = {}) {
       const result = await vscode.window.showWarningMessage(`Codex requests ${method.includes('commandExecution') ? 'command execution' : 'file changes'}`, { modal: true, detail: String(details).slice(0, 12000) }, 'Allow once', 'Deny');
       return result === 'Allow once' ? 'accept' : 'decline';
     },
+    approvePermissions: async (permissions, params) => await vscode.window.showWarningMessage('Codex requests additional permissions for this turn', { modal: true, detail: `${params.reason || ''}\nWorking folder: ${params.cwd || ''}\n${JSON.stringify(permissions, null, 2)}` }, 'Allow for this turn', 'Deny') === 'Allow for this turn',
     ask: async questions => {
       const answers = {};
       for (const q of questions.slice(0, 8)) {
@@ -31,17 +49,49 @@ function installCodexChat(vscode, context, options = {}) {
     }
   });
   const post = message => { if (!disposed && view) view.webview.postMessage(message); };
+  const postAttachments = () => post({ type: 'attachments', items: attachments.map(a => ({ id: a.id, label: a.label, kind: a.kind, ...(a.kind === 'image' ? { preview: a.data } : {}) })) });
+  const addAttachment = attachment => {
+    if (attachments.length >= 8) throw Error('Attach at most eight files or images.');
+    if (attachment.kind === 'text' && attachments.filter(a => a.kind === 'text').reduce((n, a) => n + a.text.length, attachment.text.length) > 60000) throw Error('Text attachments exceed 60,000 characters. Attach fewer files or select smaller excerpts.');
+    const images = [...attachments, attachment].filter(a => a.kind === 'image');
+    if (images.length > 4 || images.reduce((n, a) => n + a.data.length, 0) > 20 * 1024 * 1024) throw Error('Attach up to four images, 15 MB total.');
+    attachments.push(attachment); postAttachments();
+  };
   const update = () => { if (timer) return; timer = setTimeout(() => { timer = null; post({ type: 'state', state: service.snapshot() }); }, 60); };
   service.on('update', update);
-  service.on('notice', message => post({ type: 'error', message }));
+  service.on('notice', message => post({ type: 'notice', message }));
   service.on('login', async result => { post({ type: result.success ? 'notice' : 'error', message: result.success ? 'Signed in.' : 'Sign-in was not completed.' }); if (result.success) { try { await service.refresh(); } catch (e) { post({ type: 'error', message: e.message }); } } });
   const refresh = async () => { if (!vscode.workspace.isTrusted) throw Error('Trust the workspace to connect Codex Chat.'); await service.refresh(); update(); };
   const addContext = async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.uri.scheme !== 'file') throw Error('Select an open file first.');
     const text = editor.selection.isEmpty ? editor.document.getText().slice(0, 60000) : editor.document.getText(editor.selection).slice(0, 60000);
-    attached = `${vscode.workspace.asRelativePath(editor.document.uri)}\n${text}`;
-    post({ type: 'attachment', label: vscode.workspace.asRelativePath(editor.document.uri) });
+    const label = vscode.workspace.getWorkspaceFolder(editor.document.uri) ? vscode.workspace.asRelativePath(editor.document.uri) : path.basename(editor.document.uri.fsPath);
+    addAttachment({ id: randomBytes(8).toString('hex'), kind: 'text', label, text });
+  };
+  const attachFiles = async images => {
+    const files = await vscode.window.showOpenDialog({ canSelectMany: true, canSelectFolders: false, openLabel: images ? 'Attach images' : 'Attach text files', ...(images ? { filters: { Images: ['png', 'jpg', 'jpeg', 'gif', 'webp'] } } : {}) });
+    if (!files) return;
+    if (files.length + attachments.length > 8) throw Error('Attach at most eight files or images.');
+    for (const file of files) {
+      if (file.scheme !== 'file') throw Error('Only local file attachments are supported.');
+      const bytes = await readLimitedFile(file.fsPath, images ? 5 * 1024 * 1024 : 256 * 1024);
+      if (images) {
+        const mime = bytes[0] === 137 ? 'png' : bytes[0] === 255 ? 'jpeg' : bytes[0] === 71 ? 'gif' : 'webp';
+        addAttachment(imageAttachment(`data:image/${mime};base64,${bytes.toString('base64')}`, path.basename(file.fsPath)));
+      } else {
+        if (bytes.includes(0)) throw Error('Choose a UTF-8 text file, or use Attach images.');
+        const decoded = new TextDecoder('utf8', { fatal: true }).decode(bytes);
+        const text = decoded.slice(0, 60000);
+        addAttachment({ id: randomBytes(8).toString('hex'), kind: 'text', label: path.basename(file.fsPath) + (decoded.length > text.length ? ' (excerpt)' : ''), text });
+      }
+    }
+  };
+  const threadMenu = async id => {
+    if (!service.threads.has(id)) throw Error('Refresh and select a listed chat.');
+    const choice = await vscode.window.showQuickPick(['Rename chat', 'Archive chat'], { title: service.threads.get(id).name });
+    if (choice === 'Rename chat') { const name = await vscode.window.showInputBox({ title: 'Rename chat', value: service.threads.get(id).name, validateInput: text => text.trim() && text.length <= 200 ? null : 'Enter 1–200 characters.' }); if (name) await service.rename(id, name); }
+    if (choice === 'Archive chat' && await vscode.window.showWarningMessage('Archive this chat? It remains available in the runtime’s archived history.', { modal: true }, 'Archive') === 'Archive') { const current = service.thread?.id === id; await service.archive(id); if (current) post({ type: 'home' }); }
   };
   const provider = {
     resolveWebviewView(next) {
@@ -51,27 +101,49 @@ function installCodexChat(vscode, context, options = {}) {
       const nonce = randomBytes(24).toString('base64');
       const script = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'chat.js'));
       const style = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'chat.css'));
-      view.webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${view.webview.cspSource}; img-src ${view.webview.cspSource};"><link href="${style}" rel="stylesheet"></head><body><header><strong>Codex Chat</strong><nav><button id="history" title="Projects & chats">☰</button><button id="refresh" title="Refresh">↻</button><button id="settings" title="Settings">⚙</button><button id="new" title="New chat">＋</button></nav></header><section id="account"><span id="plan">Not connected</span><button id="login">Sign in with ChatGPT</button></section><div id="notice" role="status"></div><section id="projects"><h3>Projects</h3><div id="groups"></div></section><main id="messages" aria-live="polite"><div id="welcome">What shall we work on?</div></main><section id="composer"><div id="working">Work locally <span id="folder"></span></div><div id="attachment" hidden></div><textarea id="input" aria-label="Message Codex" placeholder="Ask Codex to work on this project…"></textarea><footer><button id="attach" title="Add selected code or active file">＋</button><select id="permissions" aria-label="Permissions"><option value="workspace-write">Ask for approval</option value="read-only">Read only</option></select><select id="model" aria-label="Model"></select><select id="effort" aria-label="Reasoning effort"></select><label><input type="checkbox" id="context"> IDE context</label><button id="send" title="Send message">↑</button><button id="stop" hidden title="Stop task">■</button></footer><small>Sending messages uses your account’s model quota. Commands may require approval.</small></section><script nonce="${nonce}" src="${script}"></script></body></html>`;
+      view.webview.html = fs.readFileSync(path.join(__dirname, 'media/chat.html'), 'utf8')
+        .replaceAll('{{nonce}}', nonce).replaceAll('{{cspSource}}', view.webview.cspSource)
+        .replaceAll('{{style}}', String(style)).replaceAll('{{script}}', String(script));
       context.subscriptions.push(view.webview.onDidReceiveMessage(async message => {
         if (!message || typeof message.type !== 'string') return;
         try {
           switch (message.type) {
-            case 'ready': case 'refresh': await refresh(); break;
+            case 'ready': case 'refresh': await refresh(); postAttachments(); break;
             case 'login': await service.login(); break;
             case 'new': await service.newChat(); break;
             case 'older': await service.older(); break;
             case 'open': if (typeof message.id === 'string') await service.openThread(message.id); break;
+            case 'threadMenu': if (typeof message.id === 'string') await threadMenu(message.id); break;
+            case 'selectModel': if (typeof message.model === 'string') service.selectModel(message.model); break;
+            case 'removeQueued': service.removeQueued(message.id); break;
+            case 'resumeQueue': await service.resumeQueue(); break;
             case 'send': {
-              let ideContext = attached;
+              const selected = [...attachments];
+              let ideContext = selected.filter(a => a.kind === 'text').map(a => `${a.label}\n${a.text}`).join('\n\n').slice(0, 60000);
               const editor = vscode.window.activeTextEditor;
               if (message.context === true && editor?.document.uri.scheme === 'file' && !editor.selection.isEmpty) ideContext += `\n${vscode.workspace.asRelativePath(editor.document.uri)}\n${editor.document.getText(editor.selection).slice(0, 30000)}`;
-              await service.send({ text: message.text, model: message.model, effort: message.effort, mode: message.mode, context: ideContext });
-              attached = ''; post({ type: 'sent' }); break;
+              const input = { text: message.text, model: message.model, effort: message.effort, mode: message.mode, context: ideContext, images: selected.filter(a => a.kind === 'image').map(a => a.data) };
+              if (message.newThread === true && !service.busy) await service.newChat();
+              const queued = service.busy;
+              if (queued) service.enqueue(input); else await service.send(input);
+              const sent = new Set(selected.map(a => a.id)); attachments = attachments.filter(a => !sent.has(a.id)); postAttachments();
+              post({ type: 'sent', queued }); break;
             }
             case 'stop': await service.stop(); break;
             case 'attach': await addContext(); break;
-            case 'detach': attached = ''; post({ type: 'attachment', label: '' }); break;
-            case 'settings': await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:code-review-tools.code-review-usage'); break;
+            case 'attachFiles': await attachFiles(false); break;
+            case 'attachImages': await attachFiles(true); break;
+            case 'pasteImage': addAttachment(imageAttachment(message.data, message.name)); break;
+            case 'detach': attachments = typeof message.id === 'string' ? attachments.filter(a => a.id !== message.id) : []; postAttachments(); break;
+            case 'copy': if (typeof message.text === 'string' && message.text.length <= 500000) await vscode.env.clipboard.writeText(message.text); break;
+            case 'openLink': { const url = new URL(message.url); if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) await vscode.env.openExternal(vscode.Uri.parse(url.toString())); break; }
+            case 'settings': {
+              const choice = await vscode.window.showQuickPick([{ label: 'Extension settings', action: 'settings' }, { label: service.account ? 'Sign out of Codex' : 'Sign in with ChatGPT', action: service.account ? 'logout' : 'login' }], { title: 'Codex Chat' });
+              if (choice?.action === 'settings') await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:code-review-tools.code-review-usage');
+              if (choice?.action === 'login') await service.login();
+              if (choice?.action === 'logout' && await vscode.window.showWarningMessage('Sign out of the shared Codex runtime?', { modal: true, detail: 'Other Codex clients using this sign-in may also be signed out.' }, 'Sign out') === 'Sign out') await service.logout();
+              break;
+            }
           }
         } catch (error) { post({ type: 'error', message: error.message || 'Codex request failed.' }); }
       }));
@@ -85,4 +157,4 @@ function installCodexChat(vscode, context, options = {}) {
     { dispose() { disposed = true; clearTimeout(timer); service.dispose(); } });
   return service;
 }
-module.exports = { installCodexChat };
+module.exports = { installCodexChat, imageAttachment };

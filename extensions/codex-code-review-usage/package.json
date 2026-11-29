@@ -2,7 +2,7 @@
   "name": "code-review-usage",
   "displayName": "Codex Code Review & Usage",
   "description": "Review code changes and monitor Codex and Antigravity IDE usage.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "icon": "media/icon.png",
   "publisher": "code-review-tools",
   "engines": {
@@ -213,7 +213,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/core.test.js test/extension.test.js test/usage.test.js test/dashboard.test.js test/antigravity.test.js test/projects.test.js test/proxy.test.js test/chat.test.js"
+    "test": "node --test test/core.test.js test/extension.test.js test/usage.test.js test/dashboard.test.js test/antigravity.test.js test/projects.test.js test/proxy.test.js test/chat.test.js test/chat-ui.test.js"
   },
   "license": "MIT",
   "preview": true

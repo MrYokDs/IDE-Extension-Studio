@@ -1,108 +1,191 @@
 'use strict';
 const api = acquireVsCodeApi();
 const $ = id => document.getElementById(id);
-let state = {}, sending = false, modelKey = '', groupsKey = '', conversationKey, orderKey = '';
-const messageNodes = new Map();
-const saved = api.getState() || {}; $('input').value = saved.draft || '';
-function saveDraft() { api.setState({ draft: $('input').value, model: $('model').value, effort: $('effort').value, mode: $('permissions').value }); }
-if (['read-only', 'workspace-write'].includes(saved.mode)) $('permissions').value = saved.mode;
+const saved = api.getState() || {};
+let state = {}, screen = 'home', wantHome = false, sending = false, pendingText = '', openingId = null;
+let modelKey = '', groupsKey = '', conversationKey, orderKey = '', viewAll = false, restored = false;
+let attachments = [];
+const messageNodes = new Map(), activities = new Map();
 const emit = (type, data = {}) => api.postMessage({ type, ...data });
-function markdown(parent, source) {
-  const pieces = source.split(/```([^\n]*)\n([\s\S]*?)```/g);
-  for (let i = 0; i < pieces.length; i++) {
-    if (i % 3 === 1) {
-      const label = document.createElement('div'); label.className = 'role'; label.textContent = pieces[i]; parent.append(label);
-    } else if (i % 3 === 2) {
-      const pre = document.createElement('pre'); const code = document.createElement('code'); code.textContent = pieces[i]; pre.append(code); parent.append(pre);
-    } else {
-      const text = document.createElement('div');
-      const tokens = pieces[i].split(/(\*\*[^*]+\*\*|`[^`\n]+`)/g);
-      for (const token of tokens) {
-        if (token.startsWith('**') && token.endsWith('**')) { const strong = document.createElement('strong'); strong.textContent = token.slice(2, -2); text.append(strong); }
-        else if (token.startsWith('`') && token.endsWith('`')) { const code = document.createElement('code'); code.textContent = token.slice(1, -1); text.append(code); }
-        else text.append(document.createTextNode(token));
-      }
-      parent.append(text);
-    }
-  }
-}
+$('input').value = saved.draft || '';
+if (['workspace-write', 'read-only', 'auto-review'].includes(saved.mode)) $('permissions').value = saved.mode;
+function save() { api.setState({ draft: $('input').value, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, threadId: state.thread?.id, screen }); }
 function notice(message, error = false) { $('notice').textContent = message; $('notice').className = error ? 'error' : ''; }
-for (const type of ['refresh', 'login', 'new', 'settings', 'attach', 'stop']) $(type).addEventListener('click', () => emit(type));
-$('history').addEventListener('click', () => { $('projects').hidden = !$('projects').hidden; });
-$('attachment').addEventListener('click', () => emit('detach'));
-$('input').addEventListener('input', saveDraft);
-$('permissions').addEventListener('change', saveDraft);
-$('effort').addEventListener('change', saveDraft);
-function efforts() {
-  const model = state.models?.find(m => m.model === $('model').value); const old = $('effort').value;
-  $('effort').replaceChildren(...(model?.efforts || []).map(e => { const o = document.createElement('option'); o.value = e; o.textContent = e; return o; }));
-  if (model?.efforts.includes(old)) $('effort').value = old; else if (model?.defaultEffort) $('effort').value = model.defaultEffort;
-}
-$('model').addEventListener('change', () => { efforts(); saveDraft(); });
+function button(text, callback, className = '') { const b = document.createElement('button'); b.textContent = text; b.className = className; b.addEventListener('click', callback); return b; }
+function resize() { $('input').style.height = 'auto'; $('input').style.height = Math.min(200, Math.max(54, $('input').scrollHeight)) + 'px'; }
+function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : 'Chats'; $('search-toggle').hidden = screen === 'chat'; $('locked').hidden = screen !== 'chat' || !state.externalActive; save(); }
+function openChat(id) { wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
+$('back').addEventListener('click', () => { wantHome = true; openingId = null; notice(''); setScreen('home'); });
+$('new').addEventListener('click', () => { if (state.busy || state.queue?.length) return; wantHome = false; setScreen('chat'); emit('new'); });
+$('refresh').addEventListener('click', () => { if (screen === 'chat' && state.thread && !state.busy) openChat(state.thread.id); else emit('refresh'); });
+$('retry').addEventListener('click', () => { if (state.thread) openChat(state.thread.id); });
+$('thread-menu').addEventListener('click', () => { if (state.thread) emit('threadMenu', { id: state.thread.id }); });
+for (const type of ['login', 'settings', 'stop']) $(type).addEventListener('click', () => emit(type));
+$('search-toggle').addEventListener('click', () => { $('search').hidden = !$('search').hidden; if (!$('search').hidden) $('search').focus(); });
+$('search').addEventListener('input', () => { groupsKey = ''; renderGroups(); });
+$('attach').addEventListener('click', () => { $('attach-menu').hidden = !$('attach-menu').hidden; $('model-menu').hidden = true; });
+for (const [id, type] of [['attach-code', 'attach'], ['attach-files', 'attachFiles'], ['attach-images', 'attachImages']]) $(id).addEventListener('click', () => { $('attach-menu').hidden = true; emit(type); });
+$('model-button').addEventListener('click', () => { $('model-menu').hidden = !$('model-menu').hidden; $('attach-menu').hidden = true; });
+$('model-done').addEventListener('click', () => { $('model-menu').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('attach-menu').hidden = true; $('model-menu').hidden = true; } });
+function updateModelLabel() { const name = state.models?.find(m => m.model === $('model').value)?.name || 'Choose model'; $('model-label').textContent = name + ($('effort').value ? ` · ${$('effort').value}` : ''); save(); if ($('model').value) emit('selectModel', { model: $('model').value }); }
+function efforts() { const model = state.models?.find(m => m.model === $('model').value); const old = $('effort').value; $('effort').replaceChildren(...(model?.efforts || []).map(e => { const o = document.createElement('option'); o.value = e; o.textContent = e; return o; })); if (model?.efforts.includes(old)) $('effort').value = old; else if (model?.defaultEffort) $('effort').value = model.defaultEffort; updateModelLabel(); }
+$('model').addEventListener('change', efforts); $('effort').addEventListener('change', updateModelLabel);
+$('permissions').addEventListener('change', save);
+$('input').addEventListener('input', () => { resize(); save(); });
 function send() {
-  if (state.busy || sending || !$('input').value.trim()) return;
-  sending = true; $('send').disabled = true; notice('');
-  emit('send', { text: $('input').value, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, context: $('context').checked });
+  if (sending || (screen === 'chat' && state.externalActive) || (!$('input').value.trim() && !attachments.some(a => a.kind === 'image')) || (screen === 'home' && state.busy)) return;
+  pendingText = $('input').value; sending = true; $('send').disabled = true; notice('');
+  const newThread = screen === 'home'; wantHome = false;
+  emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, context: $('context').checked, newThread });
 }
 $('send').addEventListener('click', send);
 $('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
-function render(next) {
-  state = next;
-  $('plan').textContent = next.account ? `ChatGPT · ${next.account.plan || next.account.type}` : 'Not signed in';
-  $('login').hidden = !!next.account;
-  $('folder').textContent = next.thread?.cwd || '';
-  const nextGroupsKey = JSON.stringify([next.groups, next.recents, next.thread?.id, next.busy]);
-  if (nextGroupsKey !== groupsKey) {
-  groupsKey = nextGroupsKey;
-  $('groups').replaceChildren();
-  for (const group of next.groups || []) {
-    const details = document.createElement('details'); details.open = true;
-    const summary = document.createElement('summary'); summary.textContent = `${group.name} · ${group.threads.length}`; summary.title = group.inferred ? 'Grouped by folder; desktop project metadata unavailable for these chats.' : 'Desktop project membership'; details.append(summary);
-    for (const chat of group.threads) { const button = document.createElement('button'); button.className = 'chat-row' + (chat.id === next.thread?.id ? ' active' : ''); button.textContent = chat.name; button.title = chat.name; button.disabled = next.busy; button.addEventListener('click', () => emit('open', { id: chat.id })); details.append(button); }
-    $('groups').append(details);
+$('input').addEventListener('paste', e => {
+  const file = [...(e.clipboardData?.items || [])].find(item => item.kind === 'file' && /^image\/(png|jpeg|gif|webp)$/.test(item.type))?.getAsFile();
+  if (!file) return;
+  e.preventDefault(); if (file.size > 5 * 1024 * 1024) return notice('Images must be 5 MB or smaller.', true);
+  const reader = new FileReader(); reader.onload = () => emit('pasteImage', { data: reader.result, name: file.name || 'Pasted image' }); reader.readAsDataURL(file);
+});
+function age(timestamp) { const seconds = Math.max(0, Date.now() / 1000 - Number(timestamp)); if (!Number.isFinite(seconds)) return ''; if (seconds < 3600) return `${Math.max(1, Math.floor(seconds / 60))}m`; if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`; if (seconds < 604800) return `${Math.floor(seconds / 86400)}d`; return `${Math.floor(seconds / 604800)}w`; }
+function chatRow(chat, project = false) {
+  const row = document.createElement('div'); row.className = 'chat-entry';
+  const entry = button('', () => openChat(chat.id), 'chat-row'); entry.disabled = !!state.busy; entry.title = chat.name;
+  const name = document.createElement('span'); name.className = 'chat-name'; name.textContent = chat.name;
+  const time = document.createElement('span'); time.className = 'chat-age'; time.textContent = age(chat.updatedAt); entry.append(name, time);
+  const more = button('⋯', () => emit('threadMenu', { id: chat.id }), 'chat-more'); more.setAttribute('aria-label', `Actions for ${chat.name}`); more.disabled = !!state.busy;
+  row.append(entry, more); return row;
+}
+function renderGroups() {
+  const query = $('search').value.toLocaleLowerCase().trim();
+  const key = JSON.stringify([state.groups, state.recents, state.busy, query, viewAll]); if (groupsKey === key) return; groupsKey = key;
+  const target = $('groups'); target.replaceChildren();
+  const heading = text => { const h = document.createElement('div'); h.className = 'section-title'; h.textContent = text; target.append(h); };
+  if (state.groups?.length) heading('Projects');
+  for (const group of state.groups || []) {
+    const chats = group.threads.filter(chat => !query || chat.name.toLocaleLowerCase().includes(query) || group.name.toLocaleLowerCase().includes(query)); if (!chats.length) continue;
+    const details = document.createElement('details'); details.className = 'project'; details.open = true;
+    const summary = document.createElement('summary'); summary.textContent = group.name; summary.title = group.inferred ? 'Grouped by working folder' : 'Desktop project'; details.append(summary, ...chats.map(chat => chatRow(chat, true))); target.append(details);
   }
-  if (next.recents?.length) {
-    const details = document.createElement('details'); details.open = !next.thread;
-    const summary = document.createElement('summary'); summary.textContent = `Recents · ${next.recents.length}`; details.append(summary);
-    for (const chat of next.recents) { const button = document.createElement('button'); button.className = 'chat-row'; button.textContent = chat.name; button.disabled = next.busy; button.addEventListener('click', () => emit('open', { id: chat.id })); details.append(button); }
-    $('groups').append(details);
+  const recents = (state.recents || []).filter(chat => !query || chat.name.toLocaleLowerCase().includes(query));
+  if (recents.length) { heading('Recents'); for (const chat of (viewAll || query ? recents : recents.slice(0, 3))) target.append(chatRow(chat)); if (!viewAll && !query && recents.length > 3) target.append(button(`View all (${recents.length})`, () => { viewAll = true; groupsKey = ''; renderGroups(); }, 'view-all')); }
+  if (!state.groups?.length && !recents.length) heading(query ? 'No matching chats' : 'No chats yet');
+}
+function inline(parent, source) {
+  let position = 0;
+  while (position < source.length) {
+    const markers = /\*\*|`|\[/g; markers.lastIndex = position; const found = markers.exec(source);
+    if (!found) { parent.append(document.createTextNode(source.slice(position))); break; }
+    parent.append(document.createTextNode(source.slice(position, found.index)));
+    const marker = found[0], start = found.index;
+    if (marker === '[') {
+      const middle = source.indexOf('](', start + 1); const end = middle < 0 ? -1 : source.indexOf(')', middle + 2);
+      if (end < 0) { parent.append(document.createTextNode(source.slice(start))); break; }
+      const url = source.slice(middle + 2, end);
+      if (/^https?:\/\/[^\s]+$/.test(url)) { const anchor = document.createElement('a'); anchor.href = url; anchor.title = url; anchor.textContent = source.slice(start + 1, middle); anchor.addEventListener('click', event => { event.preventDefault(); emit('openLink', { url }); }); parent.append(anchor); }
+      else parent.append(document.createTextNode(source.slice(start, end + 1)));
+      position = end + 1;
+    } else {
+      const end = source.indexOf(marker, start + marker.length);
+      if (end < 0) { parent.append(document.createTextNode(source.slice(start))); break; }
+      const element = document.createElement(marker === '**' ? 'strong' : 'code'); element.textContent = source.slice(start + marker.length, end); parent.append(element); position = end + marker.length;
+    }
   }
+}
+function markdown(parent, source) {
+  const pieces = []; let cursor = 0;
+  while (cursor < source.length) {
+    const start = source.indexOf('```', cursor), newline = start < 0 ? -1 : source.indexOf('\n', start + 3);
+    if (start < 0 || newline < 0) { pieces.push(source.slice(cursor)); break; }
+    const end = source.indexOf('```', newline + 1);
+    pieces.push(source.slice(cursor, start), source.slice(start + 3, newline), source.slice(newline + 1, end < 0 ? source.length : end));
+    if (end < 0) break; cursor = end + 3;
   }
-  const key = JSON.stringify(next.models);
-  if (key !== modelKey) {
-    modelKey = key; const old = $('model').value || saved.model;
-    $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; }));
-    if (next.models?.some(m => m.model === old)) $('model').value = old; else { const defaultModel = next.models?.find(m => m.isDefault); if (defaultModel) $('model').value = defaultModel.model; }
-    efforts();
-    if (!saved.restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort;
-    saved.restored = true;
+  for (let i = 0; i < pieces.length; i++) {
+    if (i % 3 === 1) continue;
+    if (i % 3 === 2) {
+      const block = document.createElement('div'); block.className = 'code-block'; const head = document.createElement('div'); head.className = 'code-heading';
+      const lang = document.createElement('span'); lang.textContent = pieces[i - 1]; head.append(lang, button('Copy', () => emit('copy', { text: pieces[i] })));
+      const pre = document.createElement('pre'); const code = document.createElement('code'); code.textContent = pieces[i]; pre.append(code); block.append(head, pre); parent.append(block); continue;
+    }
+    let paragraph = [], list = null;
+    const flush = () => { if (paragraph.length) { const p = document.createElement('p'); inline(p, paragraph.join('\n')); parent.append(p); paragraph = []; } };
+    for (const line of pieces[i].split('\n')) {
+      const h = line.match(/^(#{1,3})\s+(.+)$/), li = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.+)$/);
+      if (h) { flush(); list = null; const el = document.createElement(`h${h[1].length}`); inline(el, h[2]); parent.append(el); }
+      else if (li) { flush(); if (!list) { list = document.createElement(/^\s*\d/.test(line) ? 'ol' : 'ul'); parent.append(list); } const el = document.createElement('li'); inline(el, li[1]); list.append(el); }
+      else if (!line.trim()) { flush(); list = null; } else { list = null; paragraph.push(line); }
+    }
+    flush();
   }
-  const messages = $('messages'); const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 70;
-  if (conversationKey !== next.thread?.id) { conversationKey = next.thread?.id; orderKey = ''; messageNodes.clear(); messages.replaceChildren(); }
-  if (next.items?.length) $('welcome')?.remove();
-  if (!next.items?.length && !$('welcome')) { const welcome = document.createElement('div'); welcome.id = 'welcome'; welcome.textContent = 'What shall we work on?'; messages.append(welcome); }
+}
+function renderMessages(next) {
+  const messages = $('messages'), switched = conversationKey !== next.thread?.id;
+  const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
+  const previousHeight = messages.scrollHeight, previousTop = messages.scrollTop;
+  if (switched) { conversationKey = next.thread?.id; orderKey = ''; messageNodes.clear(); activities.clear(); messages.replaceChildren(); }
   let earlier = $('earlier');
-  if (next.hasOlder && !earlier) { earlier = document.createElement('button'); earlier.id = 'earlier'; earlier.textContent = 'Load earlier messages'; earlier.addEventListener('click', () => emit('older')); messages.prepend(earlier); }
-  if (earlier) { earlier.hidden = !next.hasOlder; earlier.disabled = next.busy; }
-  const nextOrderKey = (next.items || []).map(item => item.id).join('|');
+  if (next.hasOlder && !earlier) { earlier = button('Load earlier messages', () => emit('older')); earlier.id = 'earlier'; messages.prepend(earlier); }
+  if (earlier) { earlier.hidden = !next.hasOlder; earlier.disabled = !!next.busy; }
+  const nextOrder = (next.items || []).map(item => item.id).join('|'); let activity, toolCount = 0;
+  if (orderKey !== nextOrder) { const ids = new Set((next.items || []).map(item => item.id)); for (const [id, node] of messageNodes) if (!ids.has(id)) { node.row.remove(); messageNodes.delete(id); } }
   for (const item of next.items || []) {
-    const tool = ['commandExecution', 'fileChange', 'reasoning'].includes(item.type);
+    const tool = !['userMessage', 'agentMessage'].includes(item.type);
     let node = messageNodes.get(item.id);
-    if (!node) { const row = document.createElement(tool ? 'details' : 'article'); row.className = `message ${item.type}`; const label = document.createElement(tool ? 'summary' : 'div'); label.className = 'role'; const text = document.createElement(tool ? 'pre' : 'div'); row.append(label, text); node = { row, label, text }; messageNodes.set(item.id, node); }
-    node.label.textContent = item.type === 'userMessage' ? 'You' : item.type === 'agentMessage' ? 'Codex' : `${item.type} ${item.status || ''}`;
+    if (!node) {
+      const row = document.createElement(tool ? 'details' : 'article'); row.className = tool ? 'tool-row' : `message ${item.type}`;
+      const label = tool ? document.createElement('summary') : null; const text = document.createElement(tool ? 'pre' : 'div'); text.className = tool ? '' : 'markdown';
+      if (label) row.append(label); row.append(text);
+      if (item.type === 'agentMessage') { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); row.append(actions); }
+      node = { row, label, text }; messageNodes.set(item.id, node);
+    }
+    if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'} · ${item.status || ''}`;
     if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (item.type === 'agentMessage') markdown(node.text, item.text); else node.text.textContent = item.text; }
-    if (orderKey !== nextOrderKey) messages.append(node.row);
+    if (tool) {
+      if (!activity) {
+        activity = activities.get(item.id);
+        if (!activity) { const row = document.createElement('details'); row.className = 'activity'; const summary = document.createElement('summary'); row.append(summary); activity = { row, summary }; activities.set(item.id, activity); }
+        toolCount = 0; if (orderKey !== nextOrder) messages.append(activity.row);
+      }
+      toolCount++; activity.summary.textContent = `${next.busy ? 'Working…' : 'Work details'} · ${toolCount} action${toolCount > 1 ? 's' : ''}`;
+      if (orderKey !== nextOrder) activity.row.append(node.row);
+    } else { activity = null; if (orderKey !== nextOrder) messages.append(node.row); }
   }
-  orderKey = nextOrderKey;
-  if (nearBottom) messages.scrollTop = messages.scrollHeight;
-  $('send').hidden = !!next.busy; $('stop').hidden = !next.busy; $('send').disabled = sending || !!next.busy;
-  $('new').disabled = !!next.busy;
+  const prepended = !switched && orderKey && nextOrder.endsWith(orderKey) && orderKey !== nextOrder;
+  if (orderKey !== nextOrder) for (const [id, entry] of activities) if (!entry.row.querySelector('.tool-row')) { entry.row.remove(); activities.delete(id); }
+  orderKey = nextOrder;
+  if (prepended) messages.scrollTop = previousTop + messages.scrollHeight - previousHeight;
+  else if (switched || nearBottom) messages.scrollTop = messages.scrollHeight;
+}
+function renderQueue() {
+  const target = $('queued'); target.hidden = !state.queue?.length; target.replaceChildren(); if (target.hidden) return;
+  const title = document.createElement('strong'); title.textContent = state.queuePaused ? 'Follow-ups paused' : 'Queued follow-ups'; target.append(title);
+  if (state.queuePaused) target.append(button('Resume', () => emit('resumeQueue')));
+  for (const queued of state.queue) { const row = document.createElement('div'); row.className = 'queued-row'; const text = document.createElement('span'); text.textContent = queued.text; const remove = button('×', () => emit('removeQueued', { id: queued.id })); remove.setAttribute('aria-label', 'Remove queued message'); row.append(text, remove); target.append(row); }
+}
+function render(next) {
+  const previousId = state.thread?.id; state = next;
+  if (next.thread && ((!wantHome && previousId !== next.thread.id) || openingId === next.thread.id)) { screen = 'chat'; openingId = null; notice(''); }
+  if (next.thread == null && previousId != null && !wantHome) screen = 'chat';
+  $('account').hidden = !!next.account; $('plan').textContent = next.account ? `ChatGPT · ${({ edu: 'Education (Edu)' })[next.account.plan] || next.account.plan || next.account.type}` : 'Not signed in';
+  $('folder').textContent = next.thread?.cwd?.split(/[\\/]/).filter(Boolean).at(-1) || ''; $('folder').title = next.thread?.cwd || '';
+  renderGroups();
+  const key = JSON.stringify(next.models);
+  if (key !== modelKey) { modelKey = key; const old = $('model').value || saved.model; $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; })); if (next.models?.some(m => m.model === old)) $('model').value = old; else { const def = next.models?.find(m => m.isDefault); if (def) $('model').value = def.model; } efforts(); if (!restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort; updateModelLabel(); }
+  setScreen(screen); renderMessages(next); renderQueue();
+  $('stop').hidden = !next.busy; $('send').disabled = sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').textContent = next.busy ? '↥' : '↑'; $('new').disabled = !!next.busy || !!next.queue?.length;
+  if (!restored && next.recents?.length) { restored = true; if (saved.screen === 'chat' && saved.threadId && next.recents.some(chat => chat.id === saved.threadId)) openChat(saved.threadId); }
+}
+function renderAttachments(items) {
+  attachments = items; const target = $('attachments'); target.hidden = !items.length; target.replaceChildren();
+  for (const item of items) { const row = document.createElement('div'); row.className = 'attachment'; if (item.kind === 'image' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.preview || '')) { const image = document.createElement('img'); image.src = item.preview; image.alt = item.label; row.append(image); } const label = document.createElement('span'); label.textContent = item.label; row.append(label, button('×', () => emit('detach', { id: item.id }))); target.append(row); }
 }
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'state') render(data.state);
-  if (data.type === 'error') { sending = false; $('send').disabled = !!state.busy; notice(data.message, true); }
+  if (data.type === 'error') { sending = false; openingId = null; $('send').disabled = screen === 'chat' && !!state.externalActive; notice(data.message, true); }
   if (data.type === 'notice') notice(data.message);
-  if (data.type === 'sent') { sending = false; $('input').value = ''; saveDraft(); $('attachment').hidden = true; $('send').disabled = !!state.busy; }
-  if (data.type === 'attachment') { $('attachment').textContent = data.label ? `${data.label} ×` : ''; $('attachment').hidden = !data.label; }
+  if (data.type === 'home') { wantHome = true; setScreen('home'); }
+  if (data.type === 'sent') { sending = false; if ($('input').value === pendingText) $('input').value = ''; pendingText = ''; if (data.queued) notice('Follow-up queued.'); else setScreen('chat'); resize(); save(); $('send').disabled = screen === 'chat' && !!state.externalActive; }
+  if (data.type === 'attachments') renderAttachments(data.items || []);
 });
-emit('ready');
+resize(); emit('ready');
