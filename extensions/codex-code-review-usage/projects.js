@@ -1,14 +1,17 @@
 'use strict';
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const { StringDecoder } = require('node:string_decoder');
 const { version } = require('./package.json');
-const { resolveCodexExtensionExecutable } = require('./usage');
+const { resolveCodexRuntime } = require('./usage');
+const { readDesktopProjects, groupProjectThreads } = require('./desktop-projects');
 function listProjectThreads(executable, folders, options = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try { child = (options.spawn || spawn)(executable, ['app-server'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
     catch { return reject(new Error('Codex chat list process could not start')); }
     let buffer = '', finished = false, pages = 0, id = 1;
+    const decoder = new StringDecoder('utf8');
     const threads = new Map(), cursors = new Set();
     const timer = setTimeout(() => finish(new Error('Codex chat list timed out')), options.timeoutMs || 15000);
     function finish(error) {
@@ -22,7 +25,7 @@ function listProjectThreads(executable, folders, options = {}) {
     child.on('close', () => { if (!finished) finish(new Error('Codex chat list process exited early')); });
     child.stderr.on('data', () => {});
     child.stdout.on('data', chunk => {
-      buffer += chunk.toString();
+      buffer += decoder.write(chunk);
       if (buffer.length > 8 * 1024 * 1024) return finish(new Error('Codex chat list response too large'));
       let newline;
       while (!finished && (newline = buffer.indexOf('\n')) >= 0) {
@@ -34,7 +37,7 @@ function listProjectThreads(executable, folders, options = {}) {
         pages++;
         for (const thread of (Array.isArray(message.result?.data) ? message.result.data : [])) {
           if (typeof thread.id !== 'string' || !/^[\w-]{1,128}$/.test(thread.id)) continue;
-          threads.set(thread.id, { id: thread.id, name: typeof thread.name === 'string' && thread.name.trim() ? thread.name : 'Untitled chat', cwd: typeof thread.cwd === 'string' ? thread.cwd : '', updatedAt: Number(thread.updatedAt) || 0 });
+          threads.set(thread.id, { id: thread.id, name: typeof thread.name === 'string' && thread.name.trim() ? thread.name : 'Untitled chat', cwd: typeof thread.cwd === 'string' ? thread.cwd : '', projectId: typeof thread.projectId === 'string' ? thread.projectId : undefined, updatedAt: Number(thread.updatedAt) || 0 });
         }
         const cursor = message.result?.nextCursor;
         if (typeof cursor !== 'string' || !cursor || pages >= 10 || cursors.has(cursor)) return finish();
@@ -61,7 +64,7 @@ function installCodexProjects(vscode, context, options = {}) {
     getChildren: item => item ? item.threads : groups,
     getTreeItem: item => {
       const row = new vscode.TreeItem(item.name, item.threads ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
-      if (item.threads) { row.description = `${item.threads.length} chats`; row.tooltip = item.cwd; row.iconPath = new vscode.ThemeIcon('folder'); }
+      if (item.threads) { row.description = `${item.threads.length} chats`; row.tooltip = item.roots?.join('\n') || item.cwd; row.iconPath = new vscode.ThemeIcon('folder'); }
       else { row.tooltip = item.cwd; row.iconPath = new vscode.ThemeIcon('comment-discussion'); row.command = { command: 'codexProjects.openChat', title: 'Open in Codex', arguments: [item] }; }
       return row;
     }
@@ -76,11 +79,12 @@ function installCodexProjects(vscode, context, options = {}) {
     view.message = 'Loading chat titles…';
     pending = (async () => {
       try {
-        const result = await (options.list || listProjectThreads)(options.executable || resolveCodexExtensionExecutable(vscode.extensions), all ? null : folders);
+        // Fetch all metadata first: membership can span different working directories.
+        const result = await (options.list || listProjectThreads)(options.executable || resolveCodexRuntime({ executable: vscode.workspace.getConfiguration('codexChat').get('executable', '') }), null);
         if (disposed || current !== epoch) return;
-        groups = groupThreads(result.threads);
+        groups = groupProjectThreads(result.threads, (options.readMetadata || readDesktopProjects)(), all ? null : folders);
         view.message = `${all ? 'All projects' : 'Current workspace'}${result.truncated ? ' · first 1,000 chats' : ''}${groups.length ? '' : ' · no chats found'}`;
-      } catch { if (disposed || current !== epoch) return; groups = []; view.message = 'Unable to list Codex chats. Confirm Codex is installed and signed in, then refresh.'; }
+      } catch { if (disposed || current !== epoch) return; groups = []; view.message = 'Unable to list chats. Install the Codex desktop runtime or configure Codex Chat: Executable, then refresh.'; }
       changed.fire();
     })().finally(() => { pending = null; });
     return pending;
@@ -103,8 +107,7 @@ function installCodexProjects(vscode, context, options = {}) {
     }),
     vscode.commands.registerCommand('codexProjects.openChat', async item => {
       if (!config().get('enabled', true) || !groups.some(group => group.threads.some(thread => thread.id === item?.id))) return;
-      const uri = vscode.Uri.from({ scheme: vscode.env.uriScheme, authority: 'openai.chatgpt', path: `/local/${item.id}` });
-      if (!await vscode.env.openExternal(await vscode.env.asExternalUri(uri))) vscode.window.showErrorMessage('Could not open this chat in the installed Codex extension.');
+      await vscode.commands.executeCommand('codexChat.openThread', item.id);
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (!event.affectsConfiguration('codexProjects')) return;

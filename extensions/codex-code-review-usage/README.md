@@ -1,3 +1,17 @@
+# Codex Code Review & Usage 0.7.0 — independent chat preview
+
+This preview adds an independently authored **Codex Chat** sidebar. Open **Codex Chat: Open** from the command palette. It uses a separately installed Codex runtime (the desktop app on Windows/macOS, a native CLI on PATH, or the application-scoped `codexChat.executable` path). `openai.chatgpt` is no longer a dependency and none of its UI or packaged executable is used. The desktop app/runtime must remain installed unless another runtime is configured.
+
+The sidebar provides project groups, recents, paged local history, new chat, existing-account status, browser ChatGPT sign-in, model/reasoning selection, text streaming, stop, active-file/selection context, read-only or workspace-write mode, explicit command/file approvals and user questions. Requests the client cannot safely handle fail closed. Sending chat messages consumes the account's usual model quota/credits. Merely opening history/usage does not generate model output.
+
+Desktop membership is joined by thread ID from the current CODEX_HOME `.codex-global-state.json` project/assignment keys; no credentials are parsed from that file and it is never modified. The format is internal and may change. When metadata is unavailable, folder groups are labeled as inferred. Historical chats can be read across projects; sending is restricted to a chat whose working folder is an open trusted workspace. Open the corresponding project folder to run that chat. Chat history is paged ten turns at a time. Choose **Load earlier messages** for older messages.
+
+**Preview scope and remaining parity work:** this is not yet a complete replacement for every feature of the official IDE extension. Cloud/remote/WSL execution, voice input, image attachments, follow-up queues, slash-command/mention completion, rich Markdown/code-block actions, plan-mode controls, session-wide approvals, full permission/MCP elicitation UI and fully verified automatic review delivery remain unverified or unimplemented. The chat supplies explicit before/publish snapshot instructions when Code Review is enabled; this requires Node on PATH and model compliance, and end-to-end agent-edit delivery is not yet acceptance-tested. The existing immutable review-batch and Usage features remain available. Do not describe this preview as full feature parity or uninstall a user's existing extension automatically. A fresh browser login and a second machine with no official extension installed still need acceptance testing.
+
+## Historical behavior (0.6.x)
+
+The notes below document earlier releases. References below to the official extension as a required executable/sign-in source or as the chat navigation destination are superseded by the 0.7.0 preview described above.
+
 # Codex Code Review & Usage 0.6.6
 
 ## Proxy connections
@@ -98,4 +112,4 @@ Folders group by their recorded cwd, which can differ from custom project labels
 
 Settings: codexProjects.enabled (true) and codexProjects.scope (workspace/all). Selecting another project does not open its files or switch IDE workspaces automatically. Displaying a title list and navigating to an existing chat does not send a new model turn.
 
-Open the project list with Ctrl+Shift+P → Codex Projects: Open. After installing an update, run Developer: Reload Window if the command or activity-bar icon is missing. This is a separate view from the official Codex Chats panel.
+Open the project list with Ctrl+Shift+P â†’ Codex Projects: Open. After installing an update, run Developer: Reload Window if the command or activity-bar icon is missing. This is a separate view from the official Codex Chats panel.

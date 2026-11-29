@@ -100,6 +100,7 @@ test('extension polling updates dashboard and status from one read and coalesces
   const sandbox = { module: { exports: {} }, console,
     setTimeout: setTimer, clearTimeout: timer => timers.delete(timer?.id), setInterval: () => ({ unref() {} }), clearInterval() {},
     require: name => {
+      if (name === './chat-view') return { installCodexChat() {} };
       if (name === './proxy-transport') return require('../proxy-transport');
       if (name === './projects') return { installCodexProjects() {} };
       if (name === './antigravity-view') return { installAntigravityView() {} };
@@ -107,7 +108,7 @@ test('extension polling updates dashboard and status from one read and coalesces
       if (name === 'vscode') return mock;
       if (name === './core') return require('../core');
       if (name === './monthly-usage') return require('../monthly-usage');
-      if (name === './usage') return { resolveCodexExtensionExecutable: () => 'fake-codex', requestCodexUsage: () => { requestCount++; return new Promise(resolve => pending.push(resolve)); } };
+      if (name === './usage') return { resolveCodexRuntime: () => 'fake-codex', requestCodexUsage: () => { requestCount++; return new Promise(resolve => pending.push(resolve)); } };
       if (name === './dashboard-panel') return { createUsageDashboard: (_, options) => ({
         open: async () => { visible = true; options.onVisibilityChange(); await options.refresh(); },
         close: () => { visible = false; }, update: () => rendered.push(options.render()), isVisible: () => visible, dispose() { visible = false; }
@@ -201,6 +202,7 @@ test('initial Codex startup failure triggers automatic short retry and recovers 
     module: { exports: {} }, console,
     setTimeout: setTimer, clearTimeout: timer => timers.delete(timer?.id), setInterval: () => ({ unref() {} }), clearInterval() {},
     require: name => {
+      if (name === './chat-view') return { installCodexChat() {} };
       if (name === './proxy-transport') return require('../proxy-transport');
       if (name === './projects') return { installCodexProjects() {} };
       if (name === './antigravity-view') return { installAntigravityView() {} };
@@ -209,7 +211,7 @@ test('initial Codex startup failure triggers automatic short retry and recovers 
       if (name === './core') return require('../core');
       if (name === './monthly-usage') return require('../monthly-usage');
       if (name === './usage') return {
-        resolveCodexExtensionExecutable: () => 'fake-codex',
+        resolveCodexRuntime: () => 'fake-codex',
         requestCodexUsage: async () => {
           if (++requestCount === 1) throw new Error('Backend quota request failed');
           return { plan: 'edu', windows: [{ label: '5 hour', model: 'codex', remainingPercent: 72 }], models: [], usage: { used: 10, limit: 10000 } };

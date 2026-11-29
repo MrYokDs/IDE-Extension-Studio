@@ -25,6 +25,10 @@ with ZipFile(output, 'x', ZIP_DEFLATED) as archive:
         archive.write(asset, f'extension/media/{asset.name}')
     archive.write(source / 'batch.js', 'extension/batch.js')
     archive.write(source / 'proxy-transport.js', 'extension/proxy-transport.js')
+    for name in ['runtime.js', 'rpc-client.js', 'desktop-projects.js', 'chat-service.js', 'chat-view.js']:
+        archive.write(source / name, f'extension/{name}')
+    for name in ['chat.js', 'chat.css']:
+        archive.write(source / 'media' / name, f'extension/media/{name}')
 with ZipFile(output) as archive:
     assert archive.testzip() is None
 print(output)

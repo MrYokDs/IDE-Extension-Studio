@@ -2,15 +2,17 @@
 const vscode = require('vscode');
 const fs = require('node:fs');
 const { safeFile, readBatch, hash, text } = require('./core');
-const { resolveCodexExtensionExecutable, requestCodexUsage } = require('./usage');
+const { resolveCodexRuntime, requestCodexUsage } = require('./usage');
 const { usageFetchForIDE } = require('./proxy-transport');
 const { primaryWindow } = require('./status-quota');
 const { describeMonthlyUsage } = require('./monthly-usage');
 const { installCodexProjects } = require('./projects');
+const { installCodexChat } = require('./chat-view');
 const { installAntigravityView } = require('./antigravity-view');
 const { createUsageDashboard } = require('./dashboard-panel');
 function activate(context) {
   installAntigravityView(vscode, context);
+  installCodexChat(vscode, context);
   installCodexProjects(vscode, context);
   const changed = new vscode.EventEmitter();
   const output = vscode.window.createOutputChannel('Codex Code Review & Usage');
@@ -131,7 +133,7 @@ function activate(context) {
     if (!usageRefreshPromise) {
       usageRefreshPromise = (async () => {
         try {
-          const executable = resolveCodexExtensionExecutable(vscode.extensions);
+          const executable = resolveCodexRuntime({ executable: vscode.workspace.getConfiguration('codexChat').get('executable', '') });
           const fresh = await requestCodexUsage(executable, { fetch: usageFetchForIDE(vscode) });
           if (disposed || !usageEnabled()) return;
           codexUsage = fresh;

@@ -2,7 +2,7 @@
   "name": "code-review-usage",
   "displayName": "Codex Code Review & Usage",
   "description": "Review code changes and monitor Codex and Antigravity IDE usage.",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "icon": "media/icon.png",
   "publisher": "code-review-tools",
   "engines": {
@@ -14,9 +14,6 @@
   "main": "./extension.js",
   "activationEvents": [
     "onStartupFinished"
-  ],
-  "extensionDependencies": [
-    "openai.chatgpt"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -73,6 +70,18 @@
         "command": "codexProjects.chooseScope",
         "title": "Codex Projects: Choose Scope",
         "icon": "$(filter)"
+      },
+      {
+        "command": "codexChat.open",
+        "title": "Codex Chat: Open"
+      },
+      {
+        "command": "codexChat.new",
+        "title": "Codex Chat: New Chat"
+      },
+      {
+        "command": "codexChat.addContext",
+        "title": "Codex Chat: Add Selected Code or Active File"
       }
     ],
     "views": {
@@ -88,6 +97,13 @@
           "id": "codexProjects.chats",
           "name": "Projects & Chats",
           "when": "config.codexProjects.enabled"
+        }
+      ],
+      "codexChat": [
+        {
+          "id": "codexChat.sidebar",
+          "name": "Codex Chat",
+          "type": "webview"
         }
       ]
     },
@@ -141,7 +157,7 @@
         "codexProjects.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show a separate project-grouped Codex chat list. Does not modify the official Codex chat UI."
+          "description": "Show the project-grouped chat tree; chats open in the built-in Codex Chat panel."
         },
         "codexProjects.scope": {
           "type": "string",
@@ -149,8 +165,14 @@
             "workspace",
             "all"
           ],
-          "default": "workspace",
-          "description": "List chat titles for the current workspace or all projects, grouped by their recorded working folder."
+          "default": "all",
+          "description": "Show all chats grouped by desktop project membership, or only the current workspace project. Falls back to folder groups if desktop metadata is unavailable."
+        },
+        "codexChat.executable": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Absolute path to an independently installed Codex CLI binary. Empty automatically finds the Codex desktop runtime or a native Codex executable on PATH. Does not require openai.chatgpt."
         }
       }
     },
@@ -159,6 +181,11 @@
         {
           "id": "codexProjects",
           "title": "Codex Projects",
+          "icon": "media/projects.svg"
+        },
+        {
+          "id": "codexChat",
+          "title": "Codex Chat",
           "icon": "media/projects.svg"
         }
       ]
@@ -175,11 +202,19 @@
           "when": "view == codexProjects.chats",
           "group": "navigation"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "codexChat.addContext",
+          "when": "resourceScheme == file",
+          "group": "navigation"
+        }
       ]
     }
   },
   "scripts": {
-    "test": "node --test test/core.test.js test/extension.test.js test/usage.test.js test/dashboard.test.js test/antigravity.test.js test/projects.test.js test/proxy.test.js"
+    "test": "node --test test/core.test.js test/extension.test.js test/usage.test.js test/dashboard.test.js test/antigravity.test.js test/projects.test.js test/proxy.test.js test/chat.test.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "preview": true
 }

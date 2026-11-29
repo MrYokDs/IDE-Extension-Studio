@@ -1,34 +1,7 @@
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
 const { readCodexCredentials } = require('./codex-auth');
 const { readBackendSnapshot } = require('./backend-client');
-
-function resolveBundledCodex(extensionPath, options = {}) {
-  const platform = options.platform || process.platform;
-  const arch = options.arch || process.arch;
-  const existsSync = options.existsSync || fs.existsSync;
-  const folderNames = {
-    win32: { x64: ['windows-x86_64', 'win32-x64'], arm64: ['windows-aarch64', 'win32-arm64'], ia32: ['windows-i686', 'win32-ia32'] },
-    darwin: { x64: ['macos-x86_64', 'darwin-x64'], arm64: ['macos-aarch64', 'darwin-arm64'] },
-    linux: { x64: ['linux-x86_64', 'linux-x64'], arm64: ['linux-aarch64', 'linux-arm64'], arm: ['linux-armv7'] }
-  };
-  const names = folderNames[platform]?.[arch] || [];
-  const executableNames = platform === 'win32' ? ['codex.exe', 'codex'] : ['codex'];
-  for (const folder of names) {
-    for (const name of executableNames) {
-      const candidate = path.join(extensionPath, 'bin', folder, name);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  throw new Error("Could not locate Codex's bundled app-server executable. Confirm the official 'openai.chatgpt' extension is installed and supports this platform.");
-}
-
-function resolveCodexExtensionExecutable(extensions, options = {}) {
-  const extension = extensions.getExtension('openai.chatgpt');
-  if (!extension) throw new Error("The official Codex extension (openai.chatgpt) is not installed or enabled.");
-  return resolveBundledCodex(extension.extensionPath, options);
-}
+const { resolveRuntime } = require('./runtime');
 
 function normalizeCodex(result, account = null, models = []) {
   const response = result || {};
@@ -109,4 +82,4 @@ async function requestCodexUsage(executable, options = {}) {
   }
 }
 
-module.exports = { resolveBundledCodex, resolveCodexExtensionExecutable, normalizeCodex, requestCodexUsage };
+module.exports = { resolveCodexRuntime: resolveRuntime, normalizeCodex, requestCodexUsage };
