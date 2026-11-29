@@ -18,17 +18,17 @@
 <main id="messages" aria-label="Conversation" aria-live="polite" hidden></main>
 <section id="queued" aria-label="Queued follow-ups" hidden></section>
 <section id="composer" aria-label="Message composer">
-  <div id="working"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H4zM2 19h20"/></svg><span>Work locally</span><span id="folder"></span></div>
+  <div id="working"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a1 1 0 0 1 1 1v10H4v-10a1 1 0 0 1 1-1ZM2 18.5h20"/></svg><span>Work locally</span><span id="folder"></span></div>
   <div class="composer-card">
     <div id="attachments" aria-label="Attachments" hidden></div>
     <textarea id="input" aria-label="Message Codex" placeholder="Ask anything, @ to mention context…" rows="2"></textarea>
     <footer>
-      <button id="attach" class="icon-button" title="Add files and context" aria-label="Add files and context">＋</button>
+      <button id="attach" class="icon-button" title="Add files and context" aria-label="Add files and context"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
       <select id="permissions" aria-label="Permissions" title="Permissions"><option value="workspace-write">Ask for approval</option><option value="auto-review">Approve for me</option><option value="read-only">Read only</option></select>
       <div class="spacer"></div>
-      <button id="model-button" title="Choose model and reasoning effort"><span id="model-label">Choose model</span><span class="chevron">⌄</span></button>
-      <label class="context-toggle" title="Include selected code from the active IDE editor"><input type="checkbox" id="context"><span>IDE context</span></label>
-      <button id="send" title="Send message" aria-label="Send message">↑</button><button id="stop" title="Stop task" aria-label="Stop task" hidden>■</button>
+      <button id="model-button" title="Choose model and reasoning effort"><span id="model-label">Choose model</span></button>
+      <label class="context-toggle" title="Include selected code from the active IDE editor"><input type="checkbox" id="context"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.8L20 11l-6.2 2.2L12 19l-1.8-5.8L4 11l6.2-2.2ZM3 3l2 2M21 19l-2-2M21 3l-2 2M3 19l2-2"/></svg><span>IDE context</span></label>
+      <button id="send" title="Send message" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button><button id="stop" title="Stop task" aria-label="Stop task" hidden>■</button>
     </footer>
   </div>
   <div id="attach-menu" class="popover" hidden><button id="attach-code">Add selected code / active file</button><button id="attach-files">Attach text files…</button><button id="attach-images">Attach images…</button></div>

@@ -62,20 +62,28 @@ nav { gap: 2px; flex-shrink: 0; }
 #queued { max-height: 135px; overflow: auto; border: 1px solid var(--vscode-panel-border, #333); border-radius: 10px; padding: 6px 10px; font-size: 11px; }
 .queued-row { display: flex; gap: 8px; align-items: center; }
 .queued-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#composer { flex-shrink: 0; position: relative; margin-top: 5px; }
-#working { display: flex; align-items: center; gap: 7px; margin: 0 11px -15px; padding: 12px 14px 24px; background: var(--vscode-input-background, #303030); border-radius: 22px 22px 0 0; color: var(--vscode-descriptionForeground); font-size: 12px; }
-#working svg { width: 16px; height: 16px; }
-#folder { margin-left: auto; max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; }
-.composer-card { position: relative; background: var(--vscode-editorWidget-background, #202020); border: 1px solid var(--vscode-panel-border, #383838); border-radius: 24px; padding: 10px 11px 9px; }
-textarea { resize: none; display: block; min-height: 54px; max-height: 200px; width: 100%; padding: 7px 5px; border: none; outline: none; background: transparent; color: var(--vscode-input-foreground); font: inherit; line-height: 1.5; }
-footer { display: flex; align-items: center; gap: 3px; font-size: 11px; min-width: 0; }
-#permissions { padding-left: 3px; min-width: 0; max-width: 145px; font-size: 12px; }
-.spacer { flex: 1; min-width: 0; }
-#model-button { display: flex; gap: 7px; align-items: center; min-width: 0; max-width: 40%; color: var(--vscode-descriptionForeground); font-size: 12px; }
+#composer { flex-shrink: 0; position: relative; margin: 5px -2px 0; font-family: Arial, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5; color: var(--vscode-foreground, #ccc); }
+#working { display: flex; align-items: center; gap: 8px; height: 65px; margin: 0 16px -15px; padding: 0 19px 15px; background: var(--vscode-input-background, #303030); border-radius: 24px 24px 0 0; color: var(--vscode-foreground, #ccc); font-size: 14px; }
+#working svg { width: 18px; height: 18px; }
+#folder { display: none; }
+.composer-card { position: relative; background: var(--vscode-editorWidget-background, #202020); border: 1px solid var(--vscode-panel-border, #333); border-radius: 26px; padding: 11px 10px 8px; }
+textarea { resize: none; display: block; min-height: 54px; max-height: 200px; width: 100%; padding: 6px 5px; border: none; outline: none; background: transparent; color: var(--vscode-input-foreground, #ccc); font: inherit; font-size: 14px; line-height: 24px; }
+textarea::placeholder { color: var(--vscode-input-placeholderForeground, #999); opacity: 1; }
+footer { display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; color: var(--vscode-descriptionForeground, #aaa); font-size: 14px; }
+#attach { width: 31px; height: 34px; flex-shrink: 0; }
+#attach svg { width: 20px; height: 20px; }
+#permissions { appearance: none; -webkit-appearance: none; padding: 5px 1px; min-width: 0; max-width: 145px; color: inherit; font: inherit; text-overflow: ellipsis; }
+.spacer { flex: 1; min-width: 4px; }
+#model-button { display: flex; align-items: center; min-width: 0; max-width: 40%; padding: 5px 7px; color: inherit; font: inherit; }
 #model-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.context-toggle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--vscode-descriptionForeground); font-size: 10px; padding: 3px 6px; border-left: 1px solid var(--vscode-panel-border, #444); }
-.context-toggle input { width: 11px; height: 11px; accent-color: var(--vscode-button-background); }
-#send, #stop { border: 0; border-radius: 50%; width: 31px; height: 31px; padding: 0; flex-shrink: 0; font-size: 22px; color: var(--vscode-button-foreground, white); background: var(--vscode-button-background, #007acc); }
+.context-toggle { display: flex; position: relative; align-items: center; gap: 6px; white-space: nowrap; color: inherit; font-size: 14px; padding: 0 7px 0 14px; border-left: 1px solid var(--vscode-panel-border, #333); cursor: pointer; }
+.context-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.context-toggle svg { width: 20px; height: 20px; opacity: .65; }
+.context-toggle:has(input:checked) { color: var(--vscode-foreground, #eee); }
+.context-toggle:has(input:checked) svg { opacity: 1; }
+.context-toggle:has(input:focus-visible) { outline: 1px solid var(--vscode-focusBorder); outline-offset: 3px; }
+#send, #stop { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; width: 35px; height: 35px; padding: 0; flex-shrink: 0; color: var(--vscode-button-foreground, white); background: var(--vscode-button-background, #007acc); }
+#send svg { width: 22px; height: 22px; stroke-width: 1.7; }
 #stop { font-size: 15px; }
 .popover { position: absolute; z-index: 10; bottom: 58px; left: 10px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 11px; background: var(--vscode-menu-background, #252525); box-shadow: 0 5px 22px #0005; padding: 6px; min-width: 210px; }
 .popover > button { display: block; width: 100%; text-align: left; padding: 8px; }
@@ -86,4 +94,5 @@ footer { display: flex; align-items: center; gap: 3px; font-size: 11px; min-widt
 .attachment { display: flex; align-items: center; gap: 6px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 8px; max-width: 180px; padding: 4px 6px; font-size: 11px; }
 .attachment img { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; }
 .attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 390px) { body { padding: 10px 8px; } .context-toggle span { display: none; } #permissions { max-width: 103px; } #model-button { max-width: 125px; } footer { flex-wrap: wrap; } #folder { display: none; } .message.userMessage { max-width: 93%; } }
+@media (max-width: 510px) { #composer { font-size: 12px; } footer, #permissions, #model-button, .context-toggle { font-size: 12px; } footer { gap: 3px; } .context-toggle { padding-left: 8px; padding-right: 4px; } }
+@media (max-width: 390px) { body { padding: 10px 8px; } .context-toggle span { display: none; } #permissions { max-width: 103px; } #model-button { max-width: 125px; } footer { flex-wrap: nowrap; } #folder { display: none; } .message.userMessage { max-width: 93%; } }
