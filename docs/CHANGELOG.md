@@ -36,3 +36,8 @@
 - Relationship inspection scope: extension.js → usage.js → backend-client.js → backend-transport.js, plus monthly usage, quota and model readers; new proxy-transport.js is injected at extension refresh. No unrelated projects or account data inspected.
 - Graphify inspection/update unavailable: no configured Graphify tool, command, graph artifacts or `tools/update_graph.py` in this checkout. No graph-based verification claimed.
 - The prescribed `.tools/g/Scripts/python.exe` and Python command are absent. Built `releases/code-review-usage-0.6.3-proxy.vsix` using PowerShell/.NET ZIP, reusing the Python packager's manifest and content types with the same source/asset whitelist. Reopened the archive and verified all 23 entries, source bytes, XML and version 0.6.3. VSIX remains a local ignored build artifact.
+
+## 2026-11-29 — Independent chat feasibility (no release)
+- Confirmed source version 0.6.6 still depends on openai.chatgpt. Investigated current IDE extension and desktop packaged project/login protocol using REA and static/schema evidence.
+- Read-only project/list succeeded but returned zero projects from a standalone desktop-bundled runtime; shared desktop project/history parity remains unverified. No login flow or inference turn started, no shipped code changed.
+- Full findings and handoff: docs/codex-independent-feasibility-20261129.md. REA limitations and private evidence remain local.
