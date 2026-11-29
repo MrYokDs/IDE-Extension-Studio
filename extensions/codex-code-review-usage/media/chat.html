@@ -8,6 +8,17 @@
   <div class="heading"><button id="back" class="icon-button" title="Back to chats" aria-label="Back to chats" hidden>←</button><span id="heading"></span></div>
   <button id="thread-menu" class="icon-button" title="Chat actions" aria-label="Chat actions" hidden>⋯</button>
 </header>
+<section id="settings-menu" role="dialog" aria-label="Codex settings menu" hidden>
+  <div class="account-menu-row"><span aria-hidden="true">◎</span><span id="account-email">Not signed in</span></div>
+  <div class="account-menu-row"><span aria-hidden="true">◉</span><span id="account-workspace"></span></div>
+  <hr>
+  <button data-settings="codex"><span aria-hidden="true">⚙</span>Codex settings</button>
+  <button data-settings="runtimeConfig"><span aria-hidden="true">≡</span>Codex runtime configuration</button>
+  <button data-settings="workspace"><span aria-hidden="true">▥</span>Workspace settings</button>
+  <button data-settings="shortcuts"><span aria-hidden="true">⌨</span>Keyboard shortcuts</button>
+  <button id="account-action" data-settings="logout"><span aria-hidden="true">↪</span><span id="account-action-label">Log out</span></button>
+  <button id="close-settings" aria-label="Close settings menu">Close</button>
+</section>
 <section id="account" hidden><span id="plan">Not connected</span><button id="login">Sign in with ChatGPT</button></section>
 <div id="notice" role="status"></div>
 <section id="locked" role="status" hidden><strong>This chat is active in another app</strong><span>Stop it there, then refresh to continue here.</span><button id="retry">Retry</button></section>
@@ -20,6 +31,7 @@
 <section id="composer" aria-label="Message composer">
   <div id="working"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a1 1 0 0 1 1 1v10H4v-10a1 1 0 0 1 1-1ZM2 18.5h20"/></svg><span>Work locally</span><span id="folder"></span></div>
   <div class="composer-card">
+    <div id="dictation-status" role="status" hidden><span id="dictation-label"></span><button id="dictation-cancel">Cancel</button></div>
     <div id="attachments" aria-label="Attachments" hidden></div>
     <textarea id="input" aria-label="Message Codex" placeholder="Ask anything, @ to mention context…" rows="2"></textarea>
     <footer>
@@ -28,6 +40,7 @@
       <div class="spacer"></div>
       <button id="model-button" title="Choose model and reasoning effort"><span id="model-label">Choose model</span></button>
       <label class="context-toggle" title="Include selected code from the active IDE editor"><input type="checkbox" id="context"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.8L20 11l-6.2 2.2L12 19l-1.8-5.8L4 11l6.2-2.2ZM3 3l2 2M21 19l-2-2M21 3l-2 2M3 19l2-2"/></svg><span>IDE context</span></label>
+      <button id="microphone" class="icon-button" title="Dictate (audio sent to ChatGPT on Stop)" aria-label="Start dictation"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg></button>
       <button id="send" title="Send message" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button><button id="stop" title="Stop task" aria-label="Stop task" hidden>■</button>
     </footer>
   </div>

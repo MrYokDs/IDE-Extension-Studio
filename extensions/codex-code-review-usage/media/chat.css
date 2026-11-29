@@ -96,3 +96,17 @@ footer { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32p
 .attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 510px) { #composer { font-size: 12px; } footer, #permissions, #model-button, .context-toggle { font-size: 12px; } footer { gap: 3px; } .context-toggle { padding-left: 8px; padding-right: 4px; } }
 @media (max-width: 390px) { body { padding: 10px 8px; } .context-toggle span { display: none; } #permissions { max-width: 103px; } #model-button { max-width: 125px; } footer { flex-wrap: nowrap; } #folder { display: none; } .message.userMessage { max-width: 93%; } }
+
+#settings-menu { position: fixed; z-index: 30; top: 8px; right: 12px; width: min(302px, calc(100vw - 24px)); padding: 9px; border: 1px solid var(--vscode-menu-border, #383838); border-radius: 20px; background: var(--vscode-menu-background, #303030); color: var(--vscode-menu-foreground, #ccc); box-shadow: 0 8px 28px #0003; font: 13px/1.5 Arial, "Segoe UI", sans-serif; }
+#settings-menu hr { border: 0; border-top: 1px solid var(--vscode-menu-separatorBackground, #444); margin: 7px 4px; }
+#settings-menu button, .account-menu-row { display: flex; gap: 10px; align-items: center; padding: 6px 9px; width: 100%; text-align: left; }
+.account-menu-row { color: var(--vscode-descriptionForeground); }
+.account-menu-row span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#settings-menu button > span:first-child, .account-menu-row > span:first-child { width: 17px; flex-shrink: 0; text-align: center; }
+#close-settings { justify-content: center; color: var(--vscode-descriptionForeground); font-size: 11px; }
+
+#microphone { flex-shrink: 0; width: 26px; height: 30px; color: var(--vscode-descriptionForeground, #aaa); }
+#microphone svg { width: 17px; height: 17px; }
+#microphone.recording { color: var(--vscode-errorForeground, #f66); background: var(--vscode-inputValidation-errorBackground, #522); }
+#dictation-status { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 3px 5px 8px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+#dictation-cancel { border: 1px solid var(--vscode-panel-border, #444); }

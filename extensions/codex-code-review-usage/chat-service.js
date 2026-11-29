@@ -37,8 +37,8 @@ class ChatService extends EventEmitter {
   snapshot() { return { account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
   async refresh() {
     const account = await this.call('account/read', { refreshToken: false });
-    // Only display account kind/plan; never forward access tokens or raw authentication responses.
-    this.account = account.account ? { type: account.account.type, plan: account.account.planType || '' } : null;
+    // Project only display fields; never forward access tokens, routing IDs or raw authentication responses.
+    this.account = account.account ? { type: account.account.type, plan: account.account.planType || '', email: typeof account.account.email === 'string' ? account.account.email.slice(0, 254) : '', workspaceName: typeof account.account.workspaceName === 'string' ? account.account.workspaceName.slice(0, 200) : '' } : null;
     const models = await this.call('model/list', { limit: 100, includeHidden: false });
     this.models = (models.data || []).map(m => ({ id: m.id, model: m.model || m.id, name: m.displayName || m.model || m.id, isDefault: !!m.isDefault, efforts: (m.supportedReasoningEfforts || []).map(e => e.reasoningEffort), defaultEffort: m.defaultReasoningEffort }));
     await this.refreshThreads();

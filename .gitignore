@@ -14,6 +14,7 @@
 !/docs/
 /docs/*
 !/docs/CHANGELOG.md
+!/docs/codex-feature-parity.md
 # Never commit credentials, local snapshots, dependencies, or generated output.
 **/node_modules/
 **/__pycache__/

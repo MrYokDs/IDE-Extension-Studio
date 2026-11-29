@@ -75,7 +75,7 @@ test('IDE title actions replace the duplicate toolbar and preserve navigation an
     h.render({});
     assert.equal(h.$('chat-header').hidden, true);
     for (const id of ['search-toggle', 'refresh', 'settings', 'new']) assert.equal(h.$(id), null);
-    h.dispatch({ type: 'toolbar', action: 'settings' }); assert.equal(h.posted.at(-1).type, 'settings');
+    h.dispatch({ type: 'toolbar', action: 'settings' }); assert.equal(h.$('settings-menu').hidden, false); h.$('close-settings').click();
     h.dispatch({ type: 'toolbar', action: 'refresh' }); assert.equal(h.posted.at(-1).type, 'refresh');
     h.dispatch({ type: 'toolbar', action: 'new' }); assert.equal(h.posted.at(-1).type, 'new'); assert.equal(h.$('chat-header').hidden, false);
     h.render({ thread: { id: 'one', name: 'First chat' } });
@@ -89,12 +89,12 @@ test('IDE title actions replace the duplicate toolbar and preserve navigation an
 test('native title commands focus the view and deliver actions after its webview becomes ready', async () => {
   const { EventEmitter } = require('node:events');
   const { installCodexChat } = require('../chat-view');
-  const service = new EventEmitter(); service.refresh = async () => {}; service.dispose = () => {}; service.snapshot = () => ({});
+  const service = new EventEmitter(); service.refresh = async () => {}; service.dispose = () => {}; service.snapshot = () => ({}); service.call = async () => ({ layers: [{ name: { type: 'user', file: path.resolve('config-test.toml') } }] });
   const commands = new Map(), posted = [], focused = []; let provider, receive;
   const disposable = () => ({ dispose() {} });
   const vscode = {
     workspace: { isTrusted: true },
-    Uri: { joinPath: (_, ...parts) => ({ fsPath: parts.join('/'), toString: () => parts.join('/') }) },
+    Uri: { file: filename => ({ fsPath: filename }), joinPath: (_, ...parts) => ({ fsPath: parts.join('/'), toString: () => parts.join('/') }) },
     window: { registerWebviewViewProvider: (_, value) => { provider = value; return disposable(); } },
     commands: { registerCommand: (name, fn) => { commands.set(name, fn); return disposable(); }, executeCommand: async name => { focused.push(name); } }
   };
@@ -107,9 +107,32 @@ test('native title commands focus the view and deliver actions after its webview
     assert.deepEqual(posted.find(m => m.type === 'toolbar'), { type: 'toolbar', action: 'search' });
     for (const action of ['refresh', 'settings', 'new']) { await commands.get('codexChat.' + action)(); assert.deepEqual(posted.at(-1), { type: 'toolbar', action }); }
     assert.ok(focused.every(name => name === 'codexChat.sidebar.focus'));
+    for (const [action, command] of [['codex', 'workbench.action.openSettings'], ['workspace', 'workbench.action.openWorkspaceSettings'], ['shortcuts', 'workbench.action.openGlobalKeybindings'], ['runtimeConfig', 'vscode.open']]) { await receive({ type: 'settingsAction', action }); assert.equal(focused.at(-1), command); }
     const manifest = require('../package.json');
     const menu = manifest.contributes.menus['view/title'].filter(x => x.when === 'view == codexChat.sidebar');
     assert.deepEqual(menu.map(x => x.command), ['codexChat.search', 'codexChat.refresh', 'codexChat.settings', 'codexChat.new']);
     assert.ok(menu.every(x => manifest.contributes.commands.some(c => c.command === x.command && c.icon)));
   } finally { for (const subscription of context.subscriptions) subscription.dispose(); }
+});
+
+
+test('account menu exposes settings, workspace, shortcuts and sign-in without rendering account HTML', () => {
+  const h = harness(); try {
+    h.render({ account: { type: 'chatgpt', plan: 'edu', email: '<img src=x>', workspaceName: 'Test workspace' } });
+    h.dispatch({ type: 'toolbar', action: 'settings' });
+    assert.equal(h.$('account-email').textContent, '<img src=x>'); assert.equal(h.$('settings-menu').querySelectorAll('img').length, 0);
+    assert.equal(h.$('account-workspace').textContent, 'Test workspace');
+    for (const action of ['codex', 'workspace', 'shortcuts', 'runtimeConfig', 'logout']) { h.$('settings-menu').querySelector(`[data-settings="${action}"]`).click(); assert.equal(h.posted.at(-1).type, 'settingsAction'); assert.equal(h.posted.at(-1).action, action); }
+    h.render({ account: null }); h.$('account-action').click(); assert.equal(h.posted.at(-1).action, 'login');
+  } finally { h.close(); }
+});
+
+test('dictation only inserts a draft, preserves existing input, and blocks send until capture ends', () => {
+  const h = harness(); try {
+    h.render({}); h.$('input').value = 'Existing'; h.$('microphone').click(); assert.equal(h.posted.at(-1).type, 'dictationStart');
+    h.dispatch({ type: 'dictation', phase: 'recording' }); const count = h.posted.length; h.$('send').click(); assert.equal(h.posted.length, count);
+    h.$('microphone').click(); assert.equal(h.posted.at(-1).type, 'dictationStop');
+    h.dispatch({ type: 'dictationTranscript', text: 'new words' }); assert.equal(h.$('input').value, 'Existing new words'); assert.notEqual(h.posted.at(-1).type, 'send');
+    h.$('dictation-cancel').click(); assert.equal(h.posted.at(-1).type, 'dictationCancel');
+  } finally { h.close(); }
 });

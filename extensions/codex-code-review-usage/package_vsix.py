@@ -9,9 +9,10 @@ source = Path(__file__).resolve().parent
 meta = {key: escape(value, quote=True) if isinstance(value, str) else value for key, value in json.loads((source / 'package.json').read_text(encoding='utf-8')).items()}
 output = Path(sys.argv[1]).resolve()
 output.parent.mkdir(parents=True, exist_ok=True)
+pack_property = '<Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value="' + escape(','.join(meta.get('extensionPack', [])), quote=True) + '"/>' if meta.get('extensionPack') else ''
 manifest = f'''<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
-<Metadata><Identity Language="en-US" Id="{meta['name']}" Version="{meta['version']}" Publisher="{meta['publisher']}"/><DisplayName>{meta['displayName']}</DisplayName><Description xml:space="preserve">{meta['description']}</Description><Tags>codex,review</Tags><Categories>Other</Categories><GalleryFlags>Public</GalleryFlags><Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.85.0"/></Properties></Metadata>
+<Metadata><Identity Language="en-US" Id="{meta['name']}" Version="{meta['version']}" Publisher="{meta['publisher']}"/><DisplayName>{meta['displayName']}</DisplayName><Description xml:space="preserve">{meta['description']}</Description><Tags>codex,review</Tags><Categories>Other</Categories><GalleryFlags>Public</GalleryFlags><Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.85.0"/>{pack_property}</Properties></Metadata>
 <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation><Dependencies/>
 <Assets><Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/media/icon.png" Addressable="true"/><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>'''
 with ZipFile(output, 'x', ZIP_DEFLATED) as archive:
@@ -25,7 +26,7 @@ with ZipFile(output, 'x', ZIP_DEFLATED) as archive:
         archive.write(asset, f'extension/media/{asset.name}')
     archive.write(source / 'batch.js', 'extension/batch.js')
     archive.write(source / 'proxy-transport.js', 'extension/proxy-transport.js')
-    for name in ['runtime.js', 'rpc-client.js', 'desktop-projects.js', 'chat-service.js', 'chat-view.js']:
+    for name in ['runtime.js', 'rpc-client.js', 'desktop-projects.js', 'chat-service.js', 'chat-view.js', 'dictation.js']:
         archive.write(source / name, f'extension/{name}')
     for name in ['chat.js', 'chat.css', 'chat.html']:
         archive.write(source / 'media' / name, f'extension/media/{name}')

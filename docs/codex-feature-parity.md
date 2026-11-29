@@ -1,0 +1,43 @@
+# Codex replacement acceptance — 0.7.5 preview
+
+The requested target remains full replacement of the official IDE extension. This preview does **not** satisfy 100% functional or pixel parity. Keep the official coding extension available until the workflows you need pass acceptance. It is no longer a manifest dependency or an execution/UI routing target.
+
+## Reference and evidence boundary
+
+- Reference IDE package: `openai.chatgpt` 26.1120.50957, Windows x64; audio companion: `openai.codex-audio` 26.1120.50957.
+- REA 6.10.1 re-analysis completed on 2026-11-29. Selected `out/extension.js` from the shipped package; artifact digest `4495ba46bebecf96033fbddfd1d1d34ded2e6d49f2662716d7de13daa93c4571`. Parent Evidence: `ev_00300d9e819766c66ed9e85204b2b6352b7cc979f0c1a6fbf0bac9e971295b2f`. This was bounded static analysis, not exhaustive reachability or runtime feature verification.
+- Additional ordinary static inspection of the shipped webview and audio worker established the dictation request shape and command contract. This is distinct from REA-produced Evidence. No original implementation/assets were copied into production code.
+- Account and project metadata, complete analyses, tokens and chat contents are excluded from this public record.
+
+## Workflow comparison
+
+| Workflow | Our implementation | Acceptance / remaining gap |
+| --- | --- | --- |
+| Existing account, browser sign-in, logout | Independent native runtime | Existing-account reads verified; fresh login/cross-account acceptance pending |
+| Project groups and recents | Native project metadata joined to desktop memberships | Real local project grouping verified; internal metadata format can change |
+| History, streaming, stop, pagination | Independent client | Automated checks and earlier real read/stream smoke; active external-turn reconnection incomplete |
+| New chat, rename, archive, search | Implemented | UI/routing tests; destructive real-account changes deliberately not used for QA |
+| Model and reasoning selection | Implemented | Native catalog + Usage label sync; shared quota does not imply per-model measurement |
+| Image/text attachments, paste, IDE context | Implemented with limits | UI/input tests; actual image-inference acceptance pending |
+| Follow-up queue | Ordered in-memory queue | Stop/error pause/resume tests; queue does not survive host reload |
+| Command/file approvals | Explicit turn-scoped native prompts | Protocol tests; real execution approval acceptance pending |
+| Additional permissions | Bounded turn-scoped grants | No session-wide or full MCP elicitation parity |
+| Account/settings menu | Account/workspace display, extension settings, runtime config, workspace settings, keyboard shortcuts, logout | Runtime-supplied display fields only; this is not the complete official multi-page settings UI |
+| Microphone dictation | Codex Audio capture -> WAV -> signed-in ChatGPT transcription -> editable draft | Live synthetic-silence request succeeded; physical microphone/device permission and intelligible speech acceptance pending |
+| Usage dashboards | Existing Codex and Antigravity readers | Internal backend/runtime compatibility remains a maintenance requirement |
+| Immutable Code Review | Existing before/publish batch workflow | Actual agent-edit end-to-end automatic review still requires acceptance |
+| Voice conversation / live transcript | Not implemented | Dictation is not realtime voice |
+| Cloud tasks, remote hosts, WSL | Not implemented | Separate host/session/workspace management and acceptance required |
+| Advanced mentions, slash commands, plan controls | Not implemented | Plain text mentioning `@` is not a completion implementation |
+| Plugins/skills/apps and full MCP settings | Not implemented as a management UI | Runtime config may be opened; complete management/elicitation UI remains required |
+| Full Markdown/artifacts/actions | Partial | Safe Markdown and copy supported; richer artifacts and all original message actions are incomplete |
+
+Automated validation: 87/87 tests pass. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation and microphone disclosure/cancel behavior. No physical recording or logout was performed during UI checks.
+
+## Dictation behavior and data handling
+
+The coding extension delegates local microphone commands to the separately installed **Codex Audio** extension (`_codex.microphone.available/start/read/stop/cancel`). Our extension now uses that same companion, independently of `openai.chatgpt`. It is included as an extension-pack companion, not a hard dependency; text chat still works if it is absent, and recording reports that it must be installed/enabled. The companion's current host support includes Windows x64; other hosts must report unavailable rather than pretend to record.
+
+A confirmation explains capture/transmission before starting. Recording is bounded to 60 seconds / 4 MiB, stored only in memory, and sent when stopped (also on the time limit). Cancel discards audio. Transcription uses the fixed `https://chatgpt.com/backend-api/transcribe` route, multipart WAV, no redirects, existing ChatGPT authorization and account routing. A fresh credential check must match the account selected before capture. Transcript text is appended to the draft; it is never automatically submitted as a chat. No separate paid API key is configured, but service entitlement/usage policies still apply; the implementation does not establish an unconditional free-service guarantee.
+
+On 2026-11-29 the real route accepted 100 ms of generated silence and returned an empty transcript. No microphone was opened and no personal audio was transmitted. This confirms route/authentication compatibility for that account at test time; it does not prove physical recording or speech-recognition accuracy. The endpoint and companion command contract are internal and may change.

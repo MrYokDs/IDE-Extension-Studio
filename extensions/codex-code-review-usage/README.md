@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.7.1 — independent chat preview
+# Codex Code Review & Usage 0.7.5 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -18,7 +18,7 @@ Ask for approval uses explicit native command/file prompts. Approve for me deleg
 
 ## Preview limitations
 
-Full parity is still in progress: voice, cloud/remote/WSL execution, advanced mentions/slash commands, plan controls, tables/diagrams and richer Markdown actions, full MCP elicitation/session permissions, external-turn reconnection and cross-account/fresh-login acceptance remain pending. Code Review supplies explicit before/publish snapshot instructions using the installed helper when enabled; it requires Node on PATH and model compliance. A complete agent-edit-to-auto-review run is not yet acceptance-tested. Keep the existing official extension available until migration acceptance; it is not automatically uninstalled.
+Full parity is still in progress: realtime voice, cloud/remote/WSL execution, advanced mentions/slash commands, plan controls, tables/diagrams and richer Markdown actions, full MCP elicitation/session permissions, external-turn reconnection and cross-account/fresh-login acceptance remain pending. Code Review supplies explicit before/publish snapshot instructions using the installed helper when enabled; it requires Node on PATH and model compliance. A complete agent-edit-to-auto-review run is not yet acceptance-tested. Keep the existing official extension available until migration acceptance; it is not automatically uninstalled.
 
 To move the new sidebar to the right, use **View: Move View**, select **Codex Chat**, then **New Secondary Side Bar Entry**.
 
@@ -130,3 +130,8 @@ Open the project list with Ctrl+Shift+P â†’ Codex Projects: Open. After ins
 
 ### Chat title tools (0.7.2 preview)
 Search chats, Refresh history, Settings and New chat now appear in the native IDE view title bar. The home screen has no duplicate Chats heading or action row. Searching from a conversation returns to the project list and focuses the search field; conversation Back/title and chat-specific actions remain inside the conversation.
+
+### Account settings and dictation (0.7.5 preview)
+The title-bar gear opens an account/workspace menu with Codex extension settings, runtime configuration, workspace settings, keyboard shortcuts and logout. The runtime config action opens the user file returned by `config/read`; it does not silently change it.
+
+The microphone uses the separate **Codex Audio** companion, included in this extension pack. It does not use the official coding extension. Start requires a capture/transmission confirmation. Stop (or the 60-second limit) sends audio to ChatGPT for transcription and inserts an editable draft; Cancel discards the in-memory audio. No separate API key is used; account/service limits may apply. Physical microphone acceptance remains pending even though the synthetic-silence backend smoke passed. See [the feature acceptance matrix](https://github.com/MrYokDs/IDE-Extension-Studio/blob/main/docs/codex-feature-parity.md) for remaining replacement gaps.

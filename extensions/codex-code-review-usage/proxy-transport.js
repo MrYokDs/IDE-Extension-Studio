@@ -50,6 +50,8 @@ function resolveProxy(url, config = {}, env = process.env) {
 // A fresh agent per request keeps credentials and tunnel lifetime scoped to one read.
 function proxyFetch(url, options, proxy, authorization) {
   return new Promise((resolve, reject) => {
+    const method = options.method || 'GET';
+    if (method !== 'GET' && !(method === 'POST' && url.pathname === '/backend-api/transcribe' && Buffer.isBuffer(options.body) && options.body.length <= 5 * 1024 * 1024)) return reject(new Error('Backend method not allowed'));
     const agent = new https.Agent({ keepAlive: false });
     let tunnel, proxySocket, secure, request, settled = false;
     const signal = options.signal;
@@ -93,7 +95,7 @@ function proxyFetch(url, options, proxy, authorization) {
       tunnel.end();
     };
     try {
-      request = https.request(url, { method: 'GET', headers: options.headers, agent }, response => {
+      request = https.request(url, { method, headers: options.headers, agent }, response => {
         const chunks = [];
         let size = 0;
         response.on('error', fail);
@@ -112,7 +114,7 @@ function proxyFetch(url, options, proxy, authorization) {
         });
       });
       request.on('error', fail);
-      request.end();
+      request.end(options.body);
     } catch (error) { fail(error); }
   });
 }

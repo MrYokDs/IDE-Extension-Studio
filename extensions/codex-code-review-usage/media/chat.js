@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const saved = api.getState() || {};
 let state = {}, screen = 'home', wantHome = false, sending = false, pendingText = '', openingId = null;
 let modelKey = '', groupsKey = '', conversationKey, orderKey = '', viewAll = false, restored = false;
-let attachments = [];
+let attachments = [], dictationPhase = 'idle';
 const messageNodes = new Map(), activities = new Map();
 const emit = (type, data = {}) => api.postMessage({ type, ...data });
 $('input').value = saved.draft || '';
@@ -19,7 +19,7 @@ $('back').addEventListener('click', () => { wantHome = true; openingId = null; n
 function toolbarAction(action) {
   if (action === 'new') { if (state.busy || state.queue?.length) return; wantHome = false; setScreen('chat'); emit('new'); }
   if (action === 'refresh') { if (screen === 'chat' && state.thread && !state.busy) openChat(state.thread.id); else emit('refresh'); }
-  if (action === 'settings') emit('settings');
+  if (action === 'settings') { $('settings-menu').hidden = !$('settings-menu').hidden; if (!$('settings-menu').hidden) $('settings-menu').querySelector('button').focus(); }
   if (action === 'search') { wantHome = true; openingId = null; setScreen('home'); $('search').hidden = false; $('search').focus(); }
 }
 $('retry').addEventListener('click', () => { if (state.thread) openChat(state.thread.id); });
@@ -30,14 +30,19 @@ $('attach').addEventListener('click', () => { $('attach-menu').hidden = !$('atta
 for (const [id, type] of [['attach-code', 'attach'], ['attach-files', 'attachFiles'], ['attach-images', 'attachImages']]) $(id).addEventListener('click', () => { $('attach-menu').hidden = true; emit(type); });
 $('model-button').addEventListener('click', () => { $('model-menu').hidden = !$('model-menu').hidden; $('attach-menu').hidden = true; });
 $('model-done').addEventListener('click', () => { $('model-menu').hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('attach-menu').hidden = true; $('model-menu').hidden = true; } });
+$('close-settings').addEventListener('click', () => { $('settings-menu').hidden = true; });
+for (const item of document.querySelectorAll('[data-settings]')) item.addEventListener('click', () => { $('settings-menu').hidden = true; emit('settingsAction', { action: item.dataset.settings }); });
+document.addEventListener('pointerdown', e => { if (!$('settings-menu').hidden && !$('settings-menu').contains(e.target)) $('settings-menu').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('settings-menu').hidden = true; $('attach-menu').hidden = true; $('model-menu').hidden = true; } });
 function updateModelLabel() { const name = state.models?.find(m => m.model === $('model').value)?.name || 'Choose model'; $('model-label').textContent = name + ($('effort').value ? ` ${$('effort').value}` : ''); save(); if ($('model').value) emit('selectModel', { model: $('model').value }); }
 function efforts() { const model = state.models?.find(m => m.model === $('model').value); const old = $('effort').value; $('effort').replaceChildren(...(model?.efforts || []).map(e => { const o = document.createElement('option'); o.value = e; o.textContent = e; return o; })); if (model?.efforts.includes(old)) $('effort').value = old; else if (model?.defaultEffort) $('effort').value = model.defaultEffort; updateModelLabel(); }
 $('model').addEventListener('change', efforts); $('effort').addEventListener('change', updateModelLabel);
 $('permissions').addEventListener('change', save);
+$('microphone').addEventListener('click', () => emit(dictationPhase === 'recording' ? 'dictationStop' : 'dictationStart'));
+$('dictation-cancel').addEventListener('click', () => emit('dictationCancel'));
 $('input').addEventListener('input', () => { resize(); save(); });
 function send() {
-  if (sending || (screen === 'chat' && state.externalActive) || (!$('input').value.trim() && !attachments.some(a => a.kind === 'image')) || (screen === 'home' && state.busy)) return;
+  if (dictationPhase !== 'idle' || sending || (screen === 'chat' && state.externalActive) || (!$('input').value.trim() && !attachments.some(a => a.kind === 'image')) || (screen === 'home' && state.busy)) return;
   pendingText = $('input').value; sending = true; $('send').disabled = true; notice('');
   const newThread = screen === 'home'; wantHome = false;
   emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, context: $('context').checked, newThread });
@@ -170,13 +175,16 @@ function render(next) {
   const previousId = state.thread?.id; state = next;
   if (next.thread && ((!wantHome && previousId !== next.thread.id) || openingId === next.thread.id)) { screen = 'chat'; openingId = null; notice(''); }
   if (next.thread == null && previousId != null && !wantHome) screen = 'chat';
+  $('account-email').textContent = next.account?.email || (next.account ? 'Signed in to Codex' : 'Not signed in');
+  $('account-workspace').textContent = next.account?.workspaceName || ({ edu: 'ChatGPT Education (Edu)', plus: 'ChatGPT Plus', pro: 'ChatGPT Pro' })[next.account?.plan] || next.account?.plan || '';
+  $('account-action').dataset.settings = next.account ? 'logout' : 'login'; $('account-action-label').textContent = next.account ? 'Log out' : 'Sign in with ChatGPT';
   $('account').hidden = !!next.account; $('plan').textContent = next.account ? `ChatGPT · ${({ edu: 'Education (Edu)' })[next.account.plan] || next.account.plan || next.account.type}` : 'Not signed in';
   $('folder').textContent = ''; $('working').title = next.thread?.cwd || 'Work locally';
   renderGroups();
   const key = JSON.stringify(next.models);
   if (key !== modelKey) { modelKey = key; const old = $('model').value || saved.model; $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; })); if (next.models?.some(m => m.model === old)) $('model').value = old; else { const def = next.models?.find(m => m.isDefault); if (def) $('model').value = def.model; } efforts(); if (!restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort; updateModelLabel(); }
   setScreen(screen); renderMessages(next); renderQueue();
-  $('stop').hidden = !next.busy; $('send').disabled = sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
+  $('stop').hidden = !next.busy; $('send').disabled = dictationPhase !== 'idle' || sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
   if (!restored && next.recents?.length) { restored = true; if (saved.screen === 'chat' && saved.threadId && next.recents.some(chat => chat.id === saved.threadId)) openChat(saved.threadId); }
 }
 function renderAttachments(items) {
@@ -184,6 +192,17 @@ function renderAttachments(items) {
   for (const item of items) { const row = document.createElement('div'); row.className = 'attachment'; if (item.kind === 'image' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.preview || '')) { const image = document.createElement('img'); image.src = item.preview; image.alt = item.label; row.append(image); } const label = document.createElement('span'); label.textContent = item.label; row.append(label, button('×', () => emit('detach', { id: item.id }))); target.append(row); }
 }
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'dictation') {
+    dictationPhase = data.phase;
+    $('send').disabled = data.phase !== 'idle' || sending || (screen === 'chat' && !!state.externalActive) || (screen === 'home' && !!state.busy);
+    $('dictation-status').hidden = data.phase === 'idle';
+    $('dictation-label').textContent = ({ starting: 'Starting microphone…', recording: 'Recording · Stop to transcribe with ChatGPT', transcribing: 'Transcribing with ChatGPT…' })[data.phase] || '';
+    $('microphone').classList.toggle('recording', data.phase === 'recording');
+    $('microphone').disabled = ['starting', 'transcribing'].includes(data.phase);
+    $('microphone').setAttribute('aria-label', data.phase === 'recording' ? 'Stop dictation and transcribe' : 'Start dictation');
+    $('microphone').setAttribute('aria-pressed', String(data.phase === 'recording'));
+  }
+  if (data.type === 'dictationTranscript' && typeof data.text === 'string') { $('input').value += ($('input').value && !/\s$/.test($('input').value) ? ' ' : '') + data.text; resize(); save(); $('input').focus(); }
   if (data.type === 'toolbar') toolbarAction(data.action);
   if (data.type === 'state') render(data.state);
   if (data.type === 'error') { sending = false; openingId = null; $('send').disabled = screen === 'chat' && !!state.externalActive; notice(data.message, true); }
