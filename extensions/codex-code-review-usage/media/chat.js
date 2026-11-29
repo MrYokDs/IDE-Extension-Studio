@@ -12,7 +12,7 @@ if (['workspace-write', 'read-only', 'auto-review'].includes(saved.mode)) $('per
 function save() { api.setState({ draft: $('input').value, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, threadId: state.thread?.id, screen }); }
 function notice(message, error = false) { $('notice').textContent = message; $('notice').className = error ? 'error' : ''; }
 function button(text, callback, className = '') { const b = document.createElement('button'); b.textContent = text; b.className = className; b.addEventListener('click', callback); return b; }
-function resize() { $('input').style.height = 'auto'; $('input').style.height = Math.min(200, Math.max(54, $('input').scrollHeight)) + 'px'; }
+function resize() { $('input').style.height = 'auto'; $('input').style.height = Math.min(200, Math.max(44, $('input').scrollHeight)) + 'px'; }
 function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : ''; $('chat-header').hidden = screen !== 'chat'; $('locked').hidden = screen !== 'chat' || !state.externalActive; save(); }
 function openChat(id) { wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
 $('back').addEventListener('click', () => { wantHome = true; openingId = null; notice(''); setScreen('home'); });

@@ -23,9 +23,9 @@ nav { gap: 2px; flex-shrink: 0; }
 #notice:empty { display: none; }
 #locked { border: 1px solid var(--vscode-panel-border, #444); border-radius: 12px; padding: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
 #locked button { align-self: flex-start; }
-#projects { flex: 1; min-height: 0; overflow-y: auto; position: relative; padding: 4px 0 35px; }
+#projects { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; position: relative; padding: 4px 0 0; }
 #search { width: 100%; border: 1px solid var(--vscode-input-border, #555); border-radius: 7px; background: var(--vscode-input-background); padding: 7px; margin-bottom: 12px; }
-#groups { position: relative; z-index: 1; }
+#groups { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 20px; }
 .section-title { margin: 10px 1px 7px; color: var(--vscode-descriptionForeground); font-size: 12px; font-weight: 600; }
 .project { margin-bottom: 10px; }
 .project > summary { padding: 7px 3px; cursor: pointer; overflow-wrap: anywhere; }
@@ -38,7 +38,7 @@ nav { gap: 2px; flex-shrink: 0; }
 .chat-more { opacity: 0; padding: 2px 7px; }
 .chat-entry:hover .chat-more, .chat-more:focus-visible { opacity: 1; }
 .view-all { color: var(--vscode-descriptionForeground); padding-left: 7px; }
-.watermark { position: absolute; top: 64%; left: calc(50% - 25px); width: 50px; height: 50px; opacity: .13; pointer-events: none; }
+.watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; opacity: .13; pointer-events: none; }
 #messages { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 7px 20px; }
 .message { overflow-wrap: anywhere; line-height: 1.75; margin: 0 0 22px; }
 .message.userMessage { background: var(--vscode-editorWidget-background, #242424); border-radius: 22px; padding: 13px 18px; margin-left: auto; max-width: 84%; white-space: pre-wrap; }
@@ -63,27 +63,27 @@ nav { gap: 2px; flex-shrink: 0; }
 .queued-row { display: flex; gap: 8px; align-items: center; }
 .queued-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #composer { flex-shrink: 0; position: relative; margin: 5px -2px 0; font-family: Arial, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5; color: var(--vscode-foreground, #ccc); }
-#working { display: flex; align-items: center; gap: 8px; height: 65px; margin: 0 16px -15px; padding: 0 19px 15px; background: var(--vscode-input-background, #303030); border-radius: 24px 24px 0 0; color: var(--vscode-foreground, #ccc); font-size: 14px; }
+#working { display: flex; align-items: center; gap: 8px; height: 56px; margin: 0 13px -15px; padding: 0 16px 15px; background: var(--vscode-input-background, #303030); border-radius: 24px 24px 0 0; color: var(--vscode-foreground, #ccc); font-size: 13px; }
 #working svg { width: 18px; height: 18px; }
 #folder { display: none; }
-.composer-card { position: relative; background: var(--vscode-editorWidget-background, #202020); border: 1px solid var(--vscode-panel-border, #333); border-radius: 26px; padding: 11px 10px 8px; }
-textarea { resize: none; display: block; min-height: 54px; max-height: 200px; width: 100%; padding: 6px 5px; border: none; outline: none; background: transparent; color: var(--vscode-input-foreground, #ccc); font: inherit; font-size: 14px; line-height: 24px; }
+.composer-card { position: relative; background: var(--vscode-editorWidget-background, #202020); border: 1px solid var(--vscode-panel-border, #333); border-radius: 26px; padding: 9px 10px 8px; }
+textarea { resize: none; display: block; min-height: 44px; max-height: 200px; width: 100%; padding: 6px 5px; border: none; outline: none; background: transparent; color: var(--vscode-input-foreground, #ccc); font: inherit; font-size: 13px; line-height: 21px; }
 textarea::placeholder { color: var(--vscode-input-placeholderForeground, #999); opacity: 1; }
-footer { display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; color: var(--vscode-descriptionForeground, #aaa); font-size: 14px; }
-#attach { width: 31px; height: 34px; flex-shrink: 0; }
+footer { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; color: var(--vscode-descriptionForeground, #aaa); font-size: 12px; }
+#attach { width: 27px; height: 30px; flex-shrink: 0; }
 #attach svg { width: 20px; height: 20px; }
 #permissions { appearance: none; -webkit-appearance: none; padding: 5px 1px; min-width: 0; max-width: 145px; color: inherit; font: inherit; text-overflow: ellipsis; }
 .spacer { flex: 1; min-width: 4px; }
 #model-button { display: flex; align-items: center; min-width: 0; max-width: 40%; padding: 5px 7px; color: inherit; font: inherit; }
 #model-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.context-toggle { display: flex; position: relative; align-items: center; gap: 6px; white-space: nowrap; color: inherit; font-size: 14px; padding: 0 7px 0 14px; border-left: 1px solid var(--vscode-panel-border, #333); cursor: pointer; }
+.context-toggle { display: flex; position: relative; align-items: center; gap: 6px; white-space: nowrap; color: inherit; font-size: 12px; padding: 0 7px 0 14px; border-left: 1px solid var(--vscode-panel-border, #333); cursor: pointer; }
 .context-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .context-toggle svg { width: 20px; height: 20px; opacity: .65; }
 .context-toggle:has(input:checked) { color: var(--vscode-foreground, #eee); }
 .context-toggle:has(input:checked) svg { opacity: 1; }
 .context-toggle:has(input:focus-visible) { outline: 1px solid var(--vscode-focusBorder); outline-offset: 3px; }
-#send, #stop { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; width: 35px; height: 35px; padding: 0; flex-shrink: 0; color: var(--vscode-button-foreground, white); background: var(--vscode-button-background, #007acc); }
-#send svg { width: 22px; height: 22px; stroke-width: 1.7; }
+#send, #stop { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; width: 30px; height: 30px; padding: 0; flex-shrink: 0; color: var(--vscode-button-foreground, white); background: var(--vscode-button-background, #007acc); }
+#send svg { width: 20px; height: 20px; stroke-width: 1.7; }
 #stop { font-size: 15px; }
 .popover { position: absolute; z-index: 10; bottom: 58px; left: 10px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 11px; background: var(--vscode-menu-background, #252525); box-shadow: 0 5px 22px #0005; padding: 6px; min-width: 210px; }
 .popover > button { display: block; width: 100%; text-align: left; padding: 8px; }
