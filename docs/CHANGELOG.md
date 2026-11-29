@@ -41,3 +41,8 @@
 - Confirmed source version 0.6.6 still depends on openai.chatgpt. Investigated current IDE extension and desktop packaged project/login protocol using REA and static/schema evidence.
 - Read-only project/list succeeded but returned zero projects from a standalone desktop-bundled runtime; shared desktop project/history parity remains unverified. No login flow or inference turn started, no shipped code changed.
 - Full findings and handoff: docs/codex-independent-feasibility-20261129.md. REA limitations and private evidence remain local.
+
+## 2026-11-29 — Central REA MCP and project membership follow-up
+- Installed user-authorized central REA MCP 6.10.1; setup reported ready, MCP initialize/tools-list passed, and selected desktop project-reader analysis succeeded over MCP. Current agent sessions still need reconnect/restart to load the registration.
+- Corroborated desktop project metadata and explicit thread assignments against the app's project/thread tools: three project groups and four member chats match the supplied screenshot, including two chats sharing a project across different working folders.
+- Standalone project/list returning zero does not imply missing desktop membership. Internal local metadata is a possible read-only adapter source; account/host scoping, freshness and storage compatibility remain implementation requirements. Private metadata and complete investigation stay local. No shipped code/version change or inference call.
