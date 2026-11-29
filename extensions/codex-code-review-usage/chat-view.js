@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ChatService } = require('./chat-service');
 const { Dictation } = require('./dictation');
+const { Settings } = require('./settings');
 function imageAttachment(data, label = 'Image') {
   if (typeof data !== 'string' || data.length > 8 * 1024 * 1024) throw Error('Images must be 5 MB or smaller.');
   const match = data.match(/^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+=*)$/);
@@ -21,9 +22,10 @@ async function readLimitedFile(filename, maximum) {
 }
 function installCodexChat(vscode, context, options = {}) {
   let view, timer, disposed = false, attachments = [], ready = false;
-  const pendingActions = [];
+  const pendingActions = []; let settings;
   const folders = () => (vscode.workspace.workspaceFolders || []).map(f => f.uri.fsPath);
   const service = options.service || new ChatService({
+    chatPreferences: () => settings?.preferences() || {},
     executable: () => vscode.workspace.getConfiguration('codexChat').get('executable', ''),
     workspaceFolders: folders, folders: () => vscode.workspace.getConfiguration('codexProjects').get('scope', 'all') === 'workspace' ? folders() : null,
     trusted: () => vscode.workspace.isTrusted,
@@ -51,6 +53,8 @@ function installCodexChat(vscode, context, options = {}) {
     }
   });
   const post = message => { if (!disposed && view) view.webview.postMessage(message); };
+  settings = new Settings(vscode, context, service);
+  settings.on('preferences', preferences => post({ type: 'preferences', preferences }));
   const dictation = new Dictation(vscode);
   dictation.on('state', state => post({ type: 'dictation', ...state }));
   dictation.on('transcript', text => post({ type: 'dictationTranscript', text }));
@@ -114,7 +118,7 @@ function installCodexChat(vscode, context, options = {}) {
         if (!message || typeof message.type !== 'string') return;
         try {
           switch (message.type) {
-            case 'ready': ready = true; for (const action of pendingActions.splice(0)) post({ type: 'toolbar', action }); await refresh(); postAttachments(); break;
+            case 'ready': ready = true; post({ type: 'preferences', preferences: settings.preferences() }); for (const action of pendingActions.splice(0)) post({ type: 'toolbar', action }); await refresh(); postAttachments(); break;
             case 'refresh': await refresh(); postAttachments(); break;
             case 'dictationStart': {
               if (!vscode.workspace.isTrusted || !service.account) throw Error('Trust the workspace and sign in to dictate.');
@@ -140,9 +144,9 @@ function installCodexChat(vscode, context, options = {}) {
               const input = { text: message.text, model: message.model, effort: message.effort, mode: message.mode, context: ideContext, images: selected.filter(a => a.kind === 'image').map(a => a.data) };
               if (message.newThread === true && !service.busy) await service.newChat();
               const queued = service.busy;
-              if (queued) service.enqueue(input); else await service.send(input);
+              if (queued && message.followUp === 'steer') await service.steer(input); else if (queued) service.enqueue(input); else if (input.text.trim() === '/review') await service.review(); else await service.send(input);
               const sent = new Set(selected.map(a => a.id)); attachments = attachments.filter(a => !sent.has(a.id)); postAttachments();
-              post({ type: 'sent', queued }); break;
+              post({ type: 'sent', queued: queued && message.followUp !== 'steer' }); break;
             }
             case 'stop': await service.stop(); break;
             case 'attach': await addContext(); break;
@@ -153,15 +157,10 @@ function installCodexChat(vscode, context, options = {}) {
             case 'copy': if (typeof message.text === 'string' && message.text.length <= 500000) await vscode.env.clipboard.writeText(message.text); break;
             case 'openLink': { const url = new URL(message.url); if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) await vscode.env.openExternal(vscode.Uri.parse(url.toString())); break; }
             case 'settingsAction': {
-              if (message.action === 'codex') await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:code-review-tools.code-review-usage');
+              if (message.action === 'codex') settings.open();
               if (message.action === 'workspace') await vscode.commands.executeCommand('workbench.action.openWorkspaceSettings', '@ext:code-review-tools.code-review-usage');
               if (message.action === 'shortcuts') await vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', 'codexChat');
-              if (message.action === 'runtimeConfig') {
-                const result = await service.call('config/read', { includeLayers: true });
-                const filename = (result.layers || []).find(layer => layer.name?.type === 'user')?.name?.file;
-                if (typeof filename !== 'string' || !path.isAbsolute(filename)) throw Error('The runtime did not return a user configuration file.');
-                await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filename));
-              }
+              if (message.action === 'runtimeConfig') await settings.openConfig();
               if (message.action === 'login') await service.login();
               if (message.action === 'logout' && await vscode.window.showWarningMessage('Sign out of the shared Codex runtime?', { modal: true, detail: 'Other Codex clients using this sign-in may also be signed out.' }, 'Sign out') === 'Sign out') await service.logout();
               break;
@@ -179,7 +178,7 @@ function installCodexChat(vscode, context, options = {}) {
     })),
     vscode.commands.registerCommand('codexChat.addContext', async () => { await vscode.commands.executeCommand('codexChat.sidebar.focus'); try { await addContext(); } catch (e) { vscode.window.showErrorMessage(e.message); } }),
     vscode.commands.registerCommand('codexChat.openThread', async item => { await vscode.commands.executeCommand('codexChat.sidebar.focus'); await refresh(); await service.openThread(typeof item === 'string' ? item : item.id); }),
-    { dispose() { disposed = true; clearTimeout(timer); dictation.dispose(); service.dispose(); } });
+    { dispose() { disposed = true; clearTimeout(timer); dictation.dispose(); settings.dispose(); service.dispose(); } });
   return service;
 }
 module.exports = { installCodexChat, imageAttachment };

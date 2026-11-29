@@ -110,3 +110,6 @@ footer { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32p
 #microphone.recording { color: var(--vscode-errorForeground, #f66); background: var(--vscode-inputValidation-errorBackground, #522); }
 #dictation-status { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 3px 5px 8px; font-size: 11px; color: var(--vscode-descriptionForeground); }
 #dictation-cancel { border: 1px solid var(--vscode-panel-border, #444); }
+
+#context-usage { font: 11px/1.5 Arial, sans-serif; color: var(--vscode-descriptionForeground); padding: 0 8px 5px; }
+#settings-menu svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--vscode-descriptionForeground); }

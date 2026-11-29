@@ -107,7 +107,7 @@ test('native title commands focus the view and deliver actions after its webview
     assert.deepEqual(posted.find(m => m.type === 'toolbar'), { type: 'toolbar', action: 'search' });
     for (const action of ['refresh', 'settings', 'new']) { await commands.get('codexChat.' + action)(); assert.deepEqual(posted.at(-1), { type: 'toolbar', action }); }
     assert.ok(focused.every(name => name === 'codexChat.sidebar.focus'));
-    for (const [action, command] of [['codex', 'workbench.action.openSettings'], ['workspace', 'workbench.action.openWorkspaceSettings'], ['shortcuts', 'workbench.action.openGlobalKeybindings'], ['runtimeConfig', 'vscode.open']]) { await receive({ type: 'settingsAction', action }); assert.equal(focused.at(-1), command); }
+    for (const [action, command] of [['workspace', 'workbench.action.openWorkspaceSettings'], ['shortcuts', 'workbench.action.openGlobalKeybindings'], ['runtimeConfig', 'vscode.open']]) { await receive({ type: 'settingsAction', action }); assert.equal(focused.at(-1), command); }
     const manifest = require('../package.json');
     const menu = manifest.contributes.menus['view/title'].filter(x => x.when === 'view == codexChat.sidebar');
     assert.deepEqual(menu.map(x => x.command), ['codexChat.search', 'codexChat.refresh', 'codexChat.settings', 'codexChat.new']);
@@ -122,7 +122,7 @@ test('account menu exposes settings, workspace, shortcuts and sign-in without re
     h.dispatch({ type: 'toolbar', action: 'settings' });
     assert.equal(h.$('account-email').textContent, '<img src=x>'); assert.equal(h.$('settings-menu').querySelectorAll('img').length, 0);
     assert.equal(h.$('account-workspace').textContent, 'Test workspace');
-    for (const action of ['codex', 'workspace', 'shortcuts', 'runtimeConfig', 'logout']) { h.$('settings-menu').querySelector(`[data-settings="${action}"]`).click(); assert.equal(h.posted.at(-1).type, 'settingsAction'); assert.equal(h.posted.at(-1).action, action); }
+    for (const action of ['codex', 'workspace', 'shortcuts', 'logout']) { h.$('settings-menu').querySelector(`[data-settings="${action}"]`).click(); assert.equal(h.posted.at(-1).type, 'settingsAction'); assert.equal(h.posted.at(-1).action, action); }
     h.render({ account: null }); h.$('account-action').click(); assert.equal(h.posted.at(-1).action, 'login');
   } finally { h.close(); }
 });
@@ -135,4 +135,16 @@ test('dictation only inserts a draft, preserves existing input, and blocks send 
     h.dispatch({ type: 'dictationTranscript', text: 'new words' }); assert.equal(h.$('input').value, 'Existing new words'); assert.notEqual(h.posted.at(-1).type, 'send');
     h.$('dictation-cancel').click(); assert.equal(h.posted.at(-1).type, 'dictationCancel');
   } finally { h.close(); }
+});
+
+
+test('saved composer preferences control send keys, follow-up steering and runtime context display', () => {
+ const h = harness(); try {
+  h.render({ thread: { id: 'one', name: 'Chat' }, busy: true, contextUsage: { used: 25, limit: 100 } });
+  h.dispatch({ type: 'preferences', preferences: { sendShortcut: 'ctrl-enter', followUp: 'steer', showContextUsage: true } });
+  assert.equal(h.$('context-usage').hidden, false); assert.equal(h.$('context-usage').textContent, '25% context used');
+  h.$('input').value = 'Adjust'; const before = h.posted.length;
+  h.$('input').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); assert.equal(h.posted.length, before);
+  h.$('send').click(); assert.equal(h.posted.at(-1).followUp, 'steer');
+ } finally { h.close(); }
 });

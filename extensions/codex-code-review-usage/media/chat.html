@@ -9,15 +9,14 @@
   <button id="thread-menu" class="icon-button" title="Chat actions" aria-label="Chat actions" hidden>⋯</button>
 </header>
 <section id="settings-menu" role="dialog" aria-label="Codex settings menu" hidden>
-  <div class="account-menu-row"><span aria-hidden="true">◎</span><span id="account-email">Not signed in</span></div>
-  <div class="account-menu-row"><span aria-hidden="true">◉</span><span id="account-workspace"></span></div>
+  <div class="account-menu-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 19v-1a6 6 0 0 1 12 0v1"/></svg><span id="account-email">Not signed in</span></div>
+  <div class="account-menu-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 19V8l4-3 4 3v11m-5 0v-6h2v6"/></svg><span id="account-workspace"></span></div>
   <hr>
-  <button data-settings="codex"><span aria-hidden="true">⚙</span>Codex settings</button>
-  <button data-settings="runtimeConfig"><span aria-hidden="true">≡</span>Codex runtime configuration</button>
-  <button data-settings="workspace"><span aria-hidden="true">▥</span>Workspace settings</button>
-  <button data-settings="shortcuts"><span aria-hidden="true">⌨</span>Keyboard shortcuts</button>
-  <button id="account-action" data-settings="logout"><span aria-hidden="true">↪</span><span id="account-action-label">Log out</span></button>
-  <button id="close-settings" aria-label="Close settings menu">Close</button>
+  <button data-settings="codex"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c2-3 7-2 8 1 4 0 6 5 3 8 2 4-2 8-6 6-3 3-8 1-8-3-4-1-5-6-2-8 0-3 3-5 5-4Z"/><path d="m9 9 3 3-3 3m5 0h3"/></svg>Codex settings</button>
+  <button data-settings="workspace"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V7l7-4 7 4v14M2 21h20M9 21V11h6v10"/></svg>Workspace Settings</button>
+  <button data-settings="shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m13 5-6 8h5l-1 6 6-9h-5Z"/></svg>Keyboard shortcuts</button>
+  <button id="account-action" data-settings="logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M10 12h12m-4-4 4 4-4 4"/></svg><span id="account-action-label">Log out</span></button>
+  <button id="close-settings" aria-label="Close settings menu" hidden>Close</button>
 </section>
 <section id="account" hidden><span id="plan">Not connected</span><button id="login">Sign in with ChatGPT</button></section>
 <div id="notice" role="status"></div>
@@ -31,6 +30,7 @@
 <section id="composer" aria-label="Message composer">
   <div id="working"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a1 1 0 0 1 1 1v10H4v-10a1 1 0 0 1 1-1ZM2 18.5h20"/></svg><span>Work locally</span><span id="folder"></span></div>
   <div class="composer-card">
+    <div id="context-usage" hidden></div>
     <div id="dictation-status" role="status" hidden><span id="dictation-label"></span><button id="dictation-cancel">Cancel</button></div>
     <div id="attachments" aria-label="Attachments" hidden></div>
     <textarea id="input" aria-label="Message Codex" placeholder="Ask anything, @ to mention context…" rows="2"></textarea>

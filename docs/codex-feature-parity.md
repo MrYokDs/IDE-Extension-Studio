@@ -1,4 +1,4 @@
-# Codex replacement acceptance — 0.7.5 preview
+# Codex replacement acceptance — 0.7.6 preview
 
 The requested target remains full replacement of the official IDE extension. This preview does **not** satisfy 100% functional or pixel parity. Keep the official coding extension available until the workflows you need pass acceptance. It is no longer a manifest dependency or an execution/UI routing target.
 
@@ -19,20 +19,20 @@ The requested target remains full replacement of the official IDE extension. Thi
 | New chat, rename, archive, search | Implemented | UI/routing tests; destructive real-account changes deliberately not used for QA |
 | Model and reasoning selection | Implemented | Native catalog + Usage label sync; shared quota does not imply per-model measurement |
 | Image/text attachments, paste, IDE context | Implemented with limits | UI/input tests; actual image-inference acceptance pending |
-| Follow-up queue | Ordered in-memory queue | Stop/error pause/resume tests; queue does not survive host reload |
+| Follow-up queue / steering | Ordered in-memory queue and owned active-turn steering | Stop/error pause/resume tests; queue does not survive host reload |
 | Command/file approvals | Explicit turn-scoped native prompts | Protocol tests; real execution approval acceptance pending |
 | Additional permissions | Bounded turn-scoped grants | No session-wide or full MCP elicitation parity |
-| Account/settings menu | Account/workspace display, extension settings, runtime config, workspace settings, keyboard shortcuts, logout | Runtime-supplied display fields only; this is not the complete official multi-page settings UI |
+| Account/settings menu and window | Account popup and nine-section settings editor, with runtime config/instructions, usage and management inventories | Reference-style layout; full localization, dictionary, installation and all official controls are not complete |
 | Microphone dictation | Codex Audio capture -> WAV -> signed-in ChatGPT transcription -> editable draft | Live synthetic-silence request succeeded; physical microphone/device permission and intelligible speech acceptance pending |
 | Usage dashboards | Existing Codex and Antigravity readers | Internal backend/runtime compatibility remains a maintenance requirement |
 | Immutable Code Review | Existing before/publish batch workflow | Actual agent-edit end-to-end automatic review still requires acceptance |
 | Voice conversation / live transcript | Not implemented | Dictation is not realtime voice |
 | Cloud tasks, remote hosts, WSL | Not implemented | Separate host/session/workspace management and acceptance required |
-| Advanced mentions, slash commands, plan controls | Not implemented | Plain text mentioning `@` is not a completion implementation |
-| Plugins/skills/apps and full MCP settings | Not implemented as a management UI | Runtime config may be opened; complete management/elicitation UI remains required |
+| Advanced mentions, slash commands, plan controls | `/review` implemented with inline/separate-thread delivery; other command completion and plan controls incomplete | Plain text mentioning `@` is not a completion implementation |
+| Plugins/skills/apps and full MCP settings | MCP/hooks/local-plugin inventories in settings; config may be opened | Installation, remote catalog, complete management and elicitation remain required |
 | Full Markdown/artifacts/actions | Partial | Safe Markdown and copy supported; richer artifacts and all original message actions are incomplete |
 
-Automated validation: 87/87 tests pass. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation and microphone disclosure/cancel behavior. No physical recording or logout was performed during UI checks.
+Automated validation: 95/95 tests pass. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
 
 ## Dictation behavior and data handling
 
@@ -41,3 +41,8 @@ The coding extension delegates local microphone commands to the separately insta
 A confirmation explains capture/transmission before starting. Recording is bounded to 60 seconds / 4 MiB, stored only in memory, and sent when stopped (also on the time limit). Cancel discards audio. Transcription uses the fixed `https://chatgpt.com/backend-api/transcribe` route, multipart WAV, no redirects, existing ChatGPT authorization and account routing. A fresh credential check must match the account selected before capture. Transcript text is appended to the draft; it is never automatically submitted as a chat. No separate paid API key is configured, but service entitlement/usage policies still apply; the implementation does not establish an unconditional free-service guarantee.
 
 On 2026-11-29 the real route accepted 100 ms of generated silence and returned an empty transcript. No microphone was opened and no personal audio was transmitted. This confirms route/authentication compatibility for that account at test time; it does not prove physical recording or speech-recognition accuracy. The endpoint and companion command contract are internal and may change.
+
+## Settings ownership (0.7.6)
+The reference client mixes client-side preferences, per-machine runtime configuration and account/backend state. It is not one set of Windows-app settings. Our send shortcut, follow-up, review delivery and context-display preferences are stored separately in this extension. Runtime user config, memory flags and the user AGENTS.md are read/written through the selected machine's runtime location, with optimistic version checks/backups; changes in other clients may need a reload. Usage is read from the ChatGPT backend. We do not modify the desktop's private preference store or claim cross-client preference synchronization.
+
+The settings window follows the reference structure. Localization and voice dictionary are visibly unavailable; this avoids presenting controls that claim to change another app without a verified persistence/effect contract. Local plugin results deliberately exclude a remote catalog that exceeded the existing RPC response limit. Native instruction/config writes, memory reset, speed-tier inference and physical recording were not used as live acceptance tests.

@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.7.5 — independent chat preview
+# Codex Code Review & Usage 0.7.6 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -135,3 +135,10 @@ Search chats, Refresh history, Settings and New chat now appear in the native ID
 The title-bar gear opens an account/workspace menu with Codex extension settings, runtime configuration, workspace settings, keyboard shortcuts and logout. The runtime config action opens the user file returned by `config/read`; it does not silently change it.
 
 The microphone uses the separate **Codex Audio** companion, included in this extension pack. It does not use the official coding extension. Start requires a capture/transmission confirmation. Stop (or the 60-second limit) sends audio to ChatGPT for transcription and inserts an editable draft; Cancel discards the in-memory audio. No separate API key is used; account/service limits may apply. Physical microphone acceptance remains pending even though the synthetic-silence backend smoke passed. See [the feature acceptance matrix](https://github.com/MrYokDs/IDE-Extension-Studio/blob/main/docs/codex-feature-parity.md) for remaining replacement gaps.
+
+### Full settings window (0.7.6 preview)
+Codex settings opens one reusable editor tab with General, Voice, Configuration, Personalization, Usage & billing, MCP servers, Hooks, Plugins and Account sections. Send shortcut, Queue/Steer, review delivery and context display are preferences of this extension; they are not claimed to synchronize with other clients. `/review` reviews uncommitted changes inline or starts a separate read-only thread according to the delivery preference.
+
+Speed and memory controls write the runtime-selected user config through version-checked RPC. Personalization reads the AGENTS.md next to that config, backs up existing instructions before a save and rejects changes if another editor modified them. Configuration opens the actual runtime-selected config.toml. These are shared on the selected machine; other apps may require reload. This is distinct from cloud account settings.
+
+Usage reads the same backend adapters as the existing dashboard. MCP, hooks and local plugin inventory use native read-only RPCs; plugin installation and complete catalog management are not implemented. App language and voice-dictionary controls are explicitly unavailable until their complete client contracts are implemented. The window approximates the supplied reference; it does not claim 100% functional or pixel parity.

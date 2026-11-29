@@ -158,3 +158,20 @@ test('model selection emits only catalog names and does not make an inference re
   const { service, calls } = harness(); const names = []; service.on('modelSelected', name => names.push(name)); await service.refresh();
   service.selectModel('model'); service.selectModel('untrusted-label'); assert.deepEqual(names, ['Model']); assert.equal(calls.some(c => c.method === 'turn/start'), false); service.dispose();
 });
+
+
+test('steer targets only the owned active turn and rejects a closed workspace or external owner', async () => {
+ const h = harness(); await h.service.refresh(); await h.service.send({ text: 'Start', model: 'model' });
+ await h.service.steer({ text: 'Adjust', images: [] }); const request = h.calls.find(x => x.method === 'turn/steer'); assert.equal(request.params.expectedTurnId, 'turn'); assert.equal(request.params.threadId, 'chat'); assert.equal(h.service.items.at(-1).text, 'Adjust');
+ h.service.externalActive = true; await assert.rejects(h.service.steer({ text: 'No' }), /owned active/); h.service.dispose();
+});
+test('detached review starts a separate read-only thread and context usage is scoped to its thread', async () => {
+ const h = harness({ chatPreferences: () => ({ reviewDelivery: 'detached' }) }); await h.service.review(); assert.equal(h.calls.find(x => x.method === 'thread/start').params.sandbox, 'read-only'); assert.equal(h.calls.find(x => x.method === 'review/start').params.target.type, 'uncommittedChanges');
+ h.service.notification({ method: 'thread/tokenUsage/updated', params: { threadId: 'foreign', tokenUsage: { last: { totalTokens: 5 }, modelContextWindow: 10 } } }); assert.equal(h.service.snapshot().contextUsage, null);
+ h.service.notification({ method: 'thread/tokenUsage/updated', params: { threadId: 'chat', tokenUsage: { last: { totalTokens: 5 }, modelContextWindow: 10 } } }); assert.deepEqual(h.service.snapshot().contextUsage, { used: 5, limit: 10 }); h.service.dispose();
+});
+
+
+test('selected speed is applied only as the explicit per-turn service tier override', async () => {
+ const h = harness({ chatPreferences: () => ({ speed: 'fast' }) }); await h.service.refresh(); await h.service.send({ text: 'Run', model: 'model' }); assert.equal(h.calls.find(x => x.method === 'turn/start').params.serviceTierForTurn, 'fast'); h.service.dispose();
+});

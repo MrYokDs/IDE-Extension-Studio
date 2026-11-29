@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const saved = api.getState() || {};
 let state = {}, screen = 'home', wantHome = false, sending = false, pendingText = '', openingId = null;
 let modelKey = '', groupsKey = '', conversationKey, orderKey = '', viewAll = false, restored = false;
-let attachments = [], dictationPhase = 'idle';
+let attachments = [], dictationPhase = 'idle', preferences = { sendShortcut: 'enter', followUp: 'queue', showContextUsage: false };
 const messageNodes = new Map(), activities = new Map();
 const emit = (type, data = {}) => api.postMessage({ type, ...data });
 $('input').value = saved.draft || '';
@@ -41,14 +41,14 @@ $('permissions').addEventListener('change', save);
 $('microphone').addEventListener('click', () => emit(dictationPhase === 'recording' ? 'dictationStop' : 'dictationStart'));
 $('dictation-cancel').addEventListener('click', () => emit('dictationCancel'));
 $('input').addEventListener('input', () => { resize(); save(); });
-function send() {
+function send(opposite = false) {
   if (dictationPhase !== 'idle' || sending || (screen === 'chat' && state.externalActive) || (!$('input').value.trim() && !attachments.some(a => a.kind === 'image')) || (screen === 'home' && state.busy)) return;
   pendingText = $('input').value; sending = true; $('send').disabled = true; notice('');
   const newThread = screen === 'home'; wantHome = false;
-  emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, context: $('context').checked, newThread });
+  emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, context: $('context').checked, newThread, followUp: opposite ? preferences.followUp === 'steer' ? 'queue' : 'steer' : preferences.followUp });
 }
-$('send').addEventListener('click', send);
-$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$('send').addEventListener('click', () => send());
+$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing && (preferences.sendShortcut !== 'ctrl-enter' || e.ctrlKey || e.metaKey)) { e.preventDefault(); send(!!state.busy && (e.ctrlKey || e.metaKey)); } });
 $('input').addEventListener('paste', e => {
   const file = [...(e.clipboardData?.items || [])].find(item => item.kind === 'file' && /^image\/(png|jpeg|gif|webp)$/.test(item.type))?.getAsFile();
   if (!file) return;
@@ -180,11 +180,12 @@ function render(next) {
   $('account-action').dataset.settings = next.account ? 'logout' : 'login'; $('account-action-label').textContent = next.account ? 'Log out' : 'Sign in with ChatGPT';
   $('account').hidden = !!next.account; $('plan').textContent = next.account ? `ChatGPT · ${({ edu: 'Education (Edu)' })[next.account.plan] || next.account.plan || next.account.type}` : 'Not signed in';
   $('folder').textContent = ''; $('working').title = next.thread?.cwd || 'Work locally';
+  $('context-usage').hidden = !preferences.showContextUsage || !next.contextUsage; $('context-usage').textContent = next.contextUsage ? Math.min(100, Math.round(next.contextUsage.used / next.contextUsage.limit * 100)) + '% context used' : '';
   renderGroups();
   const key = JSON.stringify(next.models);
   if (key !== modelKey) { modelKey = key; const old = $('model').value || saved.model; $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; })); if (next.models?.some(m => m.model === old)) $('model').value = old; else { const def = next.models?.find(m => m.isDefault); if (def) $('model').value = def.model; } efforts(); if (!restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort; updateModelLabel(); }
   setScreen(screen); renderMessages(next); renderQueue();
-  $('stop').hidden = !next.busy; $('send').disabled = dictationPhase !== 'idle' || sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
+  $('stop').hidden = !next.busy; $('send').disabled = dictationPhase !== 'idle' || sending || (screen === 'chat' && !!next.externalActive) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? preferences.followUp === 'steer' ? 'Steer current run' : 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
   if (!restored && next.recents?.length) { restored = true; if (saved.screen === 'chat' && saved.threadId && next.recents.some(chat => chat.id === saved.threadId)) openChat(saved.threadId); }
 }
 function renderAttachments(items) {
@@ -192,6 +193,7 @@ function renderAttachments(items) {
   for (const item of items) { const row = document.createElement('div'); row.className = 'attachment'; if (item.kind === 'image' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.preview || '')) { const image = document.createElement('img'); image.src = item.preview; image.alt = item.label; row.append(image); } const label = document.createElement('span'); label.textContent = item.label; row.append(label, button('×', () => emit('detach', { id: item.id }))); target.append(row); }
 }
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'preferences') { preferences = { ...preferences, ...data.preferences }; render(state); }
   if (data.type === 'dictation') {
     dictationPhase = data.phase;
     $('send').disabled = data.phase !== 'idle' || sending || (screen === 'chat' && !!state.externalActive) || (screen === 'home' && !!state.busy);
