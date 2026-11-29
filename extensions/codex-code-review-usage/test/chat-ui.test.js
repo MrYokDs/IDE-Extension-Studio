@@ -46,7 +46,7 @@ test('busy composer queues follow-ups, preserves a newly typed draft on acknowle
 });
 test('model popover, external ownership notice and live search are functional', () => {
   const h = harness(); try {
-    h.render({}); h.$('model-button').click(); assert.equal(h.$('model-menu').hidden, false); h.$('effort').value = 'high'; h.$('effort').dispatchEvent(new h.window.Event('change')); assert.match(h.$('model-label').textContent, /high/);
+    h.render({}); h.$('model-button').click(); assert.equal(h.$('model-menu').hidden, false); h.$('effort').value = 'high'; h.$('effort').dispatchEvent(new h.window.Event('change')); assert.match(h.$('model-label').textContent, /high/i);
     h.dispatch({ type: 'toolbar', action: 'search' }); h.$('search').value = 'Second'; h.$('search').dispatchEvent(new h.window.Event('input')); assert.equal(h.window.document.querySelectorAll('.chat-row').length, 1);
     h.window.document.querySelector('.chat-row').click();
     h.render({ thread: { id: 'one', name: 'First chat' }, externalActive: true }); assert.equal(h.$('locked').hidden, false); assert.equal(h.$('send').disabled, true);
@@ -146,5 +146,18 @@ test('saved composer preferences control send keys, follow-up steering and runti
   h.$('input').value = 'Adjust'; const before = h.posted.length;
   h.$('input').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); assert.equal(h.posted.length, before);
   h.$('send').click(); assert.equal(h.posted.at(-1).followUp, 'steer');
+ } finally { h.close(); }
+});
+
+
+test('custom approval and reasoning menus preserve supported values, model defaults and outside dismissal', () => {
+ const h = harness(); try {
+  h.render({}); h.$('permissions-button').click(); assert.equal(h.$('permissions-menu').hidden, false);
+  h.$('permissions-menu').querySelector('[data-mode="auto-review"]').click(); assert.equal(h.$('permissions').value, 'auto-review'); assert.equal(h.$('permissions-button').textContent, 'Approve for me');
+  assert.equal(h.$('permissions-menu').querySelector('[data-mode="full-access"]').disabled, true);
+  h.$('model-button').click(); h.$('effort-slider').value = '1'; h.$('effort-slider').dispatchEvent(new h.window.Event('input')); assert.equal(h.$('effort').value, 'high'); assert.equal(h.$('effort-label').textContent, 'High');
+  h.$('effort-reset').click(); assert.equal(h.$('effort').value, 'low'); assert.equal(h.$('effort-label').textContent, 'Light');
+  h.$('model-picker').click(); assert.equal(h.$('model-choices').hidden, false); h.$('model-choices').querySelector('button').click(); assert.equal(h.$('model-choices').hidden, true);
+  h.$('input').dispatchEvent(new h.window.Event('pointerdown', { bubbles: true })); assert.equal(h.$('model-menu').hidden, true);
  } finally { h.close(); }
 });

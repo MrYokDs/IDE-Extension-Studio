@@ -26,18 +26,42 @@ $('retry').addEventListener('click', () => { if (state.thread) openChat(state.th
 $('thread-menu').addEventListener('click', () => { if (state.thread) emit('threadMenu', { id: state.thread.id }); });
 for (const type of ['login', 'stop']) $(type).addEventListener('click', () => emit(type));
 $('search').addEventListener('input', () => { groupsKey = ''; renderGroups(); });
-$('attach').addEventListener('click', () => { $('attach-menu').hidden = !$('attach-menu').hidden; $('model-menu').hidden = true; });
+$('attach').addEventListener('click', () => { $('attach-menu').hidden = !$('attach-menu').hidden; $('model-menu').hidden = true; $('permissions-menu').hidden = true; });
 for (const [id, type] of [['attach-code', 'attach'], ['attach-files', 'attachFiles'], ['attach-images', 'attachImages']]) $(id).addEventListener('click', () => { $('attach-menu').hidden = true; emit(type); });
-$('model-button').addEventListener('click', () => { $('model-menu').hidden = !$('model-menu').hidden; $('attach-menu').hidden = true; });
+$('model-button').addEventListener('click', () => { $('model-menu').hidden = !$('model-menu').hidden; $('model-button').setAttribute('aria-expanded', String(!$('model-menu').hidden)); $('attach-menu').hidden = true; $('permissions-menu').hidden = true; $('model-choices').hidden = true; $('effort-view').hidden = false; });
 $('model-done').addEventListener('click', () => { $('model-menu').hidden = true; });
 $('close-settings').addEventListener('click', () => { $('settings-menu').hidden = true; });
 for (const item of document.querySelectorAll('[data-settings]')) item.addEventListener('click', () => { $('settings-menu').hidden = true; emit('settingsAction', { action: item.dataset.settings }); });
 document.addEventListener('pointerdown', e => { if (!$('settings-menu').hidden && !$('settings-menu').contains(e.target)) $('settings-menu').hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('settings-menu').hidden = true; $('attach-menu').hidden = true; $('model-menu').hidden = true; } });
-function updateModelLabel() { const name = state.models?.find(m => m.model === $('model').value)?.name || 'Choose model'; $('model-label').textContent = name + ($('effort').value ? ` ${$('effort').value}` : ''); save(); if ($('model').value) emit('selectModel', { model: $('model').value }); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('settings-menu').hidden = true; $('attach-menu').hidden = true; $('model-menu').hidden = true; $('permissions-menu').hidden = true; $('permissions-button').setAttribute('aria-expanded', 'false'); } });
+function updateModelLabel() { const name = state.models?.find(m => m.model === $('model').value)?.name || 'Choose model'; $('model-label').textContent = name + ($('effort').value ? ` ${effortNames[$('effort').value] || $('effort').value}` : ''); syncModelMenu(); save(); if ($('model').value) emit('selectModel', { model: $('model').value }); }
 function efforts() { const model = state.models?.find(m => m.model === $('model').value); const old = $('effort').value; $('effort').replaceChildren(...(model?.efforts || []).map(e => { const o = document.createElement('option'); o.value = e; o.textContent = e; return o; })); if (model?.efforts.includes(old)) $('effort').value = old; else if (model?.defaultEffort) $('effort').value = model.defaultEffort; updateModelLabel(); }
+const effortNames = { minimal: 'Minimal', low: 'Light', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' };
+function syncModelMenu() {
+  const values = [...$('effort').options].map(o => o.value), index = Math.max(0, values.indexOf($('effort').value));
+  $('effort-label').textContent = effortNames[$('effort').value] || $('effort').value || 'Default';
+  $('picker-model-label').textContent = state.models?.find(m => m.model === $('model').value)?.name || 'Choose model';
+  $('effort-slider').max = String(Math.max(0, values.length - 1)); $('effort-slider').value = String(index); $('effort-slider').disabled = values.length < 2; $('effort-slider').setAttribute('aria-valuetext', $('effort-label').textContent);
+  $('effort-ticks').replaceChildren(...values.map(() => document.createElement('span')));
+}
+$('model-picker').addEventListener('click', () => {
+  $('effort-view').hidden = true; $('model-choices').hidden = false; $('model-picker').setAttribute('aria-expanded', 'true');
+  $('model-choices').replaceChildren(...(state.models || []).map(model => { const b = button(model.name, () => { $('model').value = model.model; efforts(); $('model-choices').hidden = true; $('effort-view').hidden = false; $('model-picker').setAttribute('aria-expanded', 'false'); }); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(model.model === $('model').value)); return b; }));
+});
+$('effort-slider').addEventListener('input', () => { const value = $('effort').options[Number($('effort-slider').value)]?.value; if (value) { $('effort').value = value; updateModelLabel(); } });
+$('effort-reset').addEventListener('click', () => { const model = state.models?.find(m => m.model === $('model').value); if (model?.efforts.includes(model.defaultEffort)) $('effort').value = model.defaultEffort; updateModelLabel(); });
+function syncPermissions() { const labels = { 'workspace-write': 'Ask for approval', 'auto-review': 'Approve for me', 'read-only': 'Read only' }; $('permissions-button').textContent = labels[$('permissions').value] || labels['workspace-write']; for (const b of document.querySelectorAll('[data-mode]')) { const checked = b.dataset.mode === $('permissions').value; b.setAttribute('aria-checked', String(checked)); const check = b.querySelector('.mode-check'); if (check) check.textContent = checked ? '✓' : ''; } }
+$('permissions-button').addEventListener('click', () => { $('permissions-menu').hidden = !$('permissions-menu').hidden; $('permissions-button').setAttribute('aria-expanded', String(!$('permissions-menu').hidden)); $('model-menu').hidden = true; $('attach-menu').hidden = true; syncPermissions(); });
+for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { if (!['workspace-write', 'auto-review', 'read-only'].includes(b.dataset.mode)) return; $('permissions').value = b.dataset.mode; syncPermissions(); save(); $('permissions-menu').hidden = true; $('permissions-button').setAttribute('aria-expanded', 'false'); });
+document.addEventListener('pointerdown', e => { for (const [menu, trigger] of [['model-menu', 'model-button'], ['permissions-menu', 'permissions-button']]) if (!$(menu).hidden && !$(menu).contains(e.target) && !$(trigger).contains(e.target)) { $(menu).hidden = true; $(trigger).setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', e => {
+  const target = e.target;
+  const menu = !document.getElementById('permissions-menu').hidden && target.closest('#permissions-menu') ? $('permissions-menu') : !document.getElementById('model-choices').hidden && target.closest('#model-choices') ? $('model-choices') : null;
+  if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { const choices = [...menu.querySelectorAll('button:not(:disabled)')], index = choices.indexOf(document.activeElement); const next = e.key === 'Home' ? 0 : e.key === 'End' ? choices.length - 1 : (index + (e.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length; e.preventDefault(); choices[next]?.focus(); }
+});
 $('model').addEventListener('change', efforts); $('effort').addEventListener('change', updateModelLabel);
-$('permissions').addEventListener('change', save);
+$('permissions').addEventListener('change', () => { syncPermissions(); save(); });
+syncPermissions();
 $('microphone').addEventListener('click', () => emit(dictationPhase === 'recording' ? 'dictationStop' : 'dictationStart'));
 $('dictation-cancel').addEventListener('click', () => emit('dictationCancel'));
 $('input').addEventListener('input', () => { resize(); save(); });
