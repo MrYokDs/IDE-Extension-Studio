@@ -149,3 +149,49 @@ body.vscode-light .permissions-menu small, body.vscode-light .permissions-headin
 
 .permissions-menu [data-mode="full-access"] { color: #e7ba70; }
 .permissions-menu [data-mode="full-access"] small { color: inherit; }
+
+/* Transcript reference: neutral sans-serif, one work disclosure per native turn. */
+#chat-header, #messages, #locked { font-family: Arial, "Segoe UI", sans-serif; }
+#messages { color: var(--vscode-chat-requestForeground, #ccc); font-size: 12px; line-height: 1.65; padding: 4px 8px 18px; scrollbar-width: thin; scrollbar-color: #383838 transparent; }
+.conversation-turn { max-width: 800px; margin: 0 auto 40px; }
+.message { line-height: 1.65; margin-bottom: 14px; }
+.message.userMessage { background: #222; border-radius: 22px; padding: 12px 16px; max-width: 70%; margin: 20px 0 36px auto; }
+.message.agentMessage { padding: 0; }
+.markdown p { margin-bottom: 13px; }
+.markdown li { margin: 3px 0; }
+.markdown ul, .markdown ol { margin: 6px 0 14px; padding-left: 26px; }
+.message-actions { margin-top: 5px; opacity: 0; height: 22px; }
+.message:hover > .message-actions, .message:focus-within > .message-actions { opacity: 1; }
+.activity { margin: 8px 0 22px; font-size: 12px; color: #999; }
+.activity > summary { display: flex; align-items: center; gap: 8px; list-style: none; padding: 5px 0; }
+.activity > summary::-webkit-details-marker { display: none; }
+.activity > summary::after { content: '›'; font-size: 18px; line-height: 1; }
+.activity[open] > summary::after { transform: rotate(90deg); }
+.activity > .commentary { color: #b0b0b0; padding: 10px 0 0 12px; border-left: 1px solid #383838; }
+.activity > .commentary .message-actions { display: none; }
+.change-card { border: 1px solid #333; border-radius: 14px; background: #242424; overflow: hidden; margin: 14px 0 30px; }
+.change-card-heading { display: flex; align-items: center; gap: 10px; padding: 12px; }
+.change-card-heading strong { font-size: 12px; font-weight: 600; }
+.change-card-icon { background: #1b1b1b; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 23px; color: #999; }
+.change-counts { display: inline-flex; gap: 5px; font-size: 11px; white-space: nowrap; }
+.change-card-heading .change-counts { display: flex; margin-top: 2px; }
+.diff-added { color: #85bd92; } .diff-removed { color: #da806d; }
+.view-changes { margin-left: auto; border: 1px solid #393939; border-radius: 14px; padding: 4px 9px; font-size: 11px; white-space: nowrap; }
+.change-files { background: #2c2c2c; }
+.change-file > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; cursor: pointer; list-style: none; }
+.change-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-file pre { margin: 0; max-height: 340px; padding: 12px; overflow: auto; background: #1e1e1e; white-space: pre; font: 11px/1.6 var(--vscode-editor-font-family, monospace); }
+#locked { flex-shrink: 0; position: relative; min-height: 68px; padding: 16px 90px 16px 48px; border-radius: 24px; background: #202020; color: #ccc; }
+.locked-icon { position: absolute; left: 20px; top: 23px; color: #999; }
+#locked span { color: #999; }
+#locked button { position: absolute; right: 16px; top: 18px; border: none; }
+body.vscode-light #messages { color: #333; }
+body.vscode-light .message.userMessage, body.vscode-light #locked { background: #eee; }
+body.vscode-light .change-card { background: #f4f4f4; border-color: #ddd; }
+body.vscode-light .change-files { background: #eaeaea; }
+body.vscode-light .change-file pre { background: #fafafa; }
+
+.markdown-table { overflow-x: auto; margin: 12px 0 18px; }
+.markdown-table table { border-collapse: collapse; width: 100%; font: inherit; }
+.markdown-table th, .markdown-table td { border-bottom: 1px solid var(--vscode-panel-border, #383838); padding: 8px 10px; text-align: left; vertical-align: top; }
+.markdown-table th { font-weight: 600; }

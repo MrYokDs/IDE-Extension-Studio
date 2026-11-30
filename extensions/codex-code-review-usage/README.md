@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.7.11 — independent chat preview
+# Codex Code Review & Usage 0.7.12 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -143,7 +143,7 @@ Speed and memory controls write the runtime-selected user config through version
 
 Usage reads the same backend adapters as the existing dashboard. MCP, hooks and local plugin inventory use native read-only RPCs; plugin installation and complete catalog management are not implemented. App language and voice-dictionary controls are explicitly unavailable until their complete client contracts are implemented. The window approximates the supplied reference; it does not claim 100% functional or pixel parity.
 
-### Full access and Custom permissions (0.7.11 preview)
+### Full access and Custom permissions (0.7.12 preview)
 Full access uses `danger-full-access` / `dangerFullAccess` and approval policy `never`, within the runtime's OS and organization constraints. Custom reads the effective `config/read` result for the chat working directory before each turn, including sandbox mode, approval policy/reviewer and workspace write roots/network/temp exclusions. It does not edit config.toml. Thread resume and turn start receive matching explicit policies, so changing from a previous mode does not leave its overrides in place.
 
 Selecting either mode requires a native scope confirmation. Accepted scope is remembered only for this IDE session and workspace; changed Custom configuration requires fresh confirmation. Saved UI selection cannot bypass the check at send time. Stop the active task and clear its queue before changing modes. Existing Ask for approval, Approve for me and legacy read-only modes retain their behavior.
@@ -162,5 +162,10 @@ extends = ":read-only"
 
 The runtime must support named permissions. Unsupported built-ins, inheritance cycles and invalid rules are rejected by the native runtime; the extension never retries with broader permissions. It does not rewrite your configuration.
 
-### Named profile live validation (0.7.11)
+### Named profile live validation (0.7.12)
 Native `config/read` returns null optional profile fields. Before passing profile definitions as native config overrides, the adapter removes null object fields because TOML does not support null. Explicit false values and empty arrays remain intact; null array entries are rejected. A real read-only named-profile thread/turn completed a one-message marker smoke with no tools. The ephemeral smoke skips title persistence and uses a test callback for scope confirmation: it does not prove the native confirmation dialog was accepted through the UI. No global config was changed.
+
+### Conversation presentation (0.7.12)
+Native turn IDs, assistant phases and recorded durations now drive transcript grouping. Completed progress narration and tools are under one work disclosure per turn; final/partial answers and unknown legacy phases remain visible. Only standalone browser-complete transport lines are hidden, preserving fenced examples. File-change items produce per-turn read-only cards with unique file paths, recorded added/removed counts and expandable diffs. No Undo action is added. Missing durations are not invented. The renderer supports safe Markdown tables and preserves DOM nodes, disclosure state and pagination scroll behavior.
+
+Neutral sans-serif transcript typography, compact spacing, right-aligned request bubbles and bottom external-owner notice follow the supplied screenshots. When an external turn is active, the composer is hidden until retry confirms availability. This is a visual adaptation, not a claim of complete or pixel-exact official parity. History is a snapshot at read time; a running turn in another client is not fully subscribed/reconnected yet.

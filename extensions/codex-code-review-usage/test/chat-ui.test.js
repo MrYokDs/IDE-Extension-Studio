@@ -161,3 +161,37 @@ test('custom approval and reasoning menus preserve supported values, model defau
   h.$('input').dispatchEvent(new h.window.Event('pointerdown', { bubbles: true })); assert.equal(h.$('model-menu').hidden, true);
  } finally { h.close(); }
 });
+
+test('completed native turns fold progress, preserve final answers and show recorded file cards', () => {
+ const h=harness(); try {
+ const items=[
+ {id:'u',type:'userMessage',text:'Question',turnId:'t'},
+ {id:'p',type:'agentMessage',phase:'commentary',text:'Progress update',turnId:'t',turnDurationMs:199000},
+ {id:'control',type:'agentMessage',phase:'commentary',text:'::browser-complete{title="Verified sample state"}',turnId:'t'},
+ {id:'f',type:'fileChange',text:'recorded diff',turnId:'t',changes:[{path:'src/app.js',diff:'--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1,2 @@\n-old\n+new\n+++literal'}]},
+ {id:'a',type:'agentMessage',phase:'final_answer',text:'**Finished**\n\n| Feature | State |\n| --- | --- |\n| Custom | Ready |',turnId:'t'},
+ {id:'u2',type:'userMessage',text:'Next question',turnId:'next'},
+ {id:'a2',type:'agentMessage',phase:'final_answer',text:'Next answer',turnId:'next'}];
+ h.render({thread:{id:'one',name:'Chat'},items});
+ const doc=h.window.document, turns=doc.querySelectorAll('.conversation-turn');assert.equal(turns.length,2);
+ const work=turns[0].querySelector('.activity');assert.equal(work.open,false);assert.equal(work.querySelector('summary').textContent,'Worked for 3m 19s');assert.match(work.textContent,/Progress update/);
+ assert.ok(!h.$('messages').textContent.includes('::browser-complete'));assert.equal(turns[0].querySelector(':scope > .agentMessage strong').textContent,'Finished');
+ assert.equal(turns[0].querySelectorAll('tbody td').length,2);assert.equal(turns[0].querySelector('.change-card-heading strong').textContent,'Edited 1 file');
+ assert.equal(turns[0].querySelector('.change-card-heading .diff-added').textContent,'+2');assert.equal(turns[0].querySelector('.change-card-heading .diff-removed').textContent,'−1');
+ turns[0].querySelector('.view-changes').click();assert.equal(turns[0].querySelector('.change-file').open,true);assert.match(turns[0].querySelector('.change-file pre').textContent,/old/);
+ work.open=true;h.render({items});assert.equal(doc.querySelector('.activity'),work);assert.equal(work.open,true);assert.equal(doc.querySelector('.change-file').open,true);
+ }finally{h.close();}
+});
+
+test('unknown phases and fenced control examples remain visible while streaming node identity survives finalization', () => {
+ const h=harness();try{
+ const items=[{id:'u',type:'userMessage',text:'Question',turnId:'t'},{id:'p',type:'agentMessage',phase:'commentary',text:'Working',turnId:'t'}];
+ h.render({thread:{id:'one'},activeTurn:'t',busy:true,items});const progress=h.window.document.querySelector('.commentary');
+ items.push({id:'a',type:'agentMessage',phase:'final_answer',text:'```text\n::browser-complete{title="Example"}\n```',turnId:'t'});
+ h.render({busy:false,items});assert.equal(h.window.document.querySelector('.commentary'),progress);assert.match(h.window.document.querySelector('.code-block').textContent,/::browser-complete/);
+ h.render({items:[{id:'legacy',type:'agentMessage',text:'Unknown phase answer'}]});assert.match(h.$('messages').textContent,/Unknown phase answer/);
+ h.render({externalActive:true,busy:false,activeTurn:null,items:[{id:'old',type:'agentMessage',phase:'commentary',text:'Earlier update',turnId:'live'},{id:'latest',type:'agentMessage',phase:'commentary',text:'Latest update',turnId:'live'}]});
+ assert.match(h.window.document.querySelector('.activity').textContent,/Earlier update/);assert.equal(h.window.document.querySelector('.conversation-turn > .commentary').textContent.includes('Latest update'),true);
+ assert.equal(h.$('composer').hidden,true);assert.equal(h.$('locked').hidden,false);
+ }finally{h.close();}
+});

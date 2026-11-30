@@ -1,4 +1,4 @@
-# Codex replacement acceptance — 0.7.11 preview
+# Codex replacement acceptance — 0.7.12 preview
 
 The requested target remains full replacement of the official IDE extension. This preview does **not** satisfy 100% functional or pixel parity. Keep the official coding extension available until the workflows you need pass acceptance. It is no longer a manifest dependency or an execution/UI routing target.
 
@@ -32,7 +32,7 @@ The requested target remains full replacement of the official IDE extension. Thi
 | Plugins/skills/apps and full MCP settings | MCP/hooks/local-plugin inventories in settings; config may be opened | Installation, remote catalog, complete management and elicitation remain required |
 | Full Markdown/artifacts/actions | Partial | Safe Markdown and copy supported; richer artifacts and all original message actions are incomplete |
 
-Automated validation: 102/102 tests pass in 0.7.11. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
+Automated validation: 106/106 tests pass in 0.7.12. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
 
 ## Dictation behavior and data handling
 
@@ -60,3 +60,13 @@ Full access and legacy config-based Custom are now selectable. Both require a na
 - After the fix, an isolated process selected studio_acceptance_readonly via process-only config overrides; config/read returned it, thread/start reported that profile and readOnly sandbox, and turn/start used the same permissions without sandboxPolicy. A real model returned CUSTOM_PROFILE_OK and completed with zero command/file/MCP items. This consumed one short inference. No global config was modified.
 - The smoke used an ephemeral thread, skipped thread/name/set (unsupported for ephemeral threads), and supplied a test scope-confirmation callback. Therefore it proves native profile execution through the service, not native UI confirmation or title persistence. Full-access execution and all official parity are not claimed.
 - Built, installed and reloaded the fix; the actual IDE Extensions list showed 0.7.11. No native security confirmation was accepted by automation.
+
+## Transcript comparison (0.7.12, 2026-11-30)
+- Evidence boundary: the two user-supplied screenshots of the same chat, plus the native schema for Turn/MessagePhase and our own source. This task did not perform a new shipped-artifact REA audit or copy original code/assets.
+- Observed mismatches: progress narration rendered as full replies, visible browser-complete transport line, per-message Copy labels, different font/spacing and absent changed-file summary cards.
+- Fixed projection loss: history and live items preserve turn ID/status/duration, assistant phase and bounded structured file diffs. Renderer folds commentary/tools together, retains final/partial/unknown answers, removes only standalone transport lines outside fences, and shows read-only file summaries/diffs. Safe Markdown tables added. User bubble width, transcript sans-serif typography/spacing, muted work summary and bottom ownership notice adapted from the reference.
+- No fabricated durations or file edits, no Undo control, no forced takeover. Native title-bar placement from earlier user requests remains. External-client history is still a read-time snapshot; live reconnection and exact cross-DPI pixel parity remain gaps.
+- Validation: 106 tests pass, including grouped turns/final answers, marker filtering versus code examples, table safety, real diff-header line counts, disclosure/streaming node preservation and live turn metadata. Automated DOM checks are not native IDE visual acceptance. Review batch transcript-0712-20261130; source Graphify scope is maintained extension code/tools only.
+- Also normalizes the exact desktop image-request envelope so temporary attachment paths do not fill user bubbles; ordinary user-authored headings are preserved.
+- Read-only inspection of three recent turns in the matching current-project chat confirmed actual commentary/final_answer phases, structured file-change items and completed-turn durations; no message content, file paths or account identifiers were printed or persisted. Externally active incomplete turns keep only the latest progress update outside the work disclosure.
+- Installed the final r3 VSIX and reloaded IDE. Matching-view native screenshot acceptance is pending: the active visible pane after reload was the IDE built-in Agent, not our transcript. Automated DOM assertions and source measurements are not pixel comparison evidence.

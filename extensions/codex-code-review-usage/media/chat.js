@@ -5,7 +5,7 @@ const saved = api.getState() || {};
 let state = {}, screen = 'home', wantHome = false, sending = false, pendingText = '', openingId = null;
 let modelKey = '', groupsKey = '', conversationKey, orderKey = '', viewAll = false, restored = false;
 let attachments = [], dictationPhase = 'idle', preferences = { sendShortcut: 'enter', followUp: 'queue', showContextUsage: false };
-const messageNodes = new Map(), activities = new Map();
+const messageNodes = new Map(), activities = new Map(), turnNodes = new Map();
 const emit = (type, data = {}) => api.postMessage({ type, ...data });
 $('input').value = saved.draft || '';
 if (['workspace-write', 'read-only', 'auto-review', 'full-access', 'custom'].includes(saved.mode)) $('permissions').value = saved.mode;
@@ -13,7 +13,7 @@ function save() { api.setState({ draft: $('input').value, model: $('model').valu
 function notice(message, error = false) { $('notice').textContent = message; $('notice').className = error ? 'error' : ''; }
 function button(text, callback, className = '') { const b = document.createElement('button'); b.textContent = text; b.className = className; b.addEventListener('click', callback); return b; }
 function resize() { $('input').style.height = 'auto'; $('input').style.height = Math.min(200, Math.max(44, $('input').scrollHeight)) + 'px'; }
-function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : ''; $('chat-header').hidden = screen !== 'chat'; $('locked').hidden = screen !== 'chat' || !state.externalActive; save(); }
+function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : ''; $('chat-header').hidden = screen !== 'chat'; $('locked').hidden = screen !== 'chat' || !state.externalActive; $('composer').hidden = screen === 'chat' && !!state.externalActive; save(); }
 function openChat(id) { wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
 $('back').addEventListener('click', () => { wantHome = true; openingId = null; notice(''); setScreen('home'); });
 function toolbarAction(action) {
@@ -150,7 +150,19 @@ function markdown(parent, source) {
     }
     let paragraph = [], list = null;
     const flush = () => { if (paragraph.length) { const p = document.createElement('p'); inline(p, paragraph.join('\n')); parent.append(p); paragraph = []; } };
-    for (const line of pieces[i].split('\n')) {
+    const lines = pieces[i].split('\n');
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const line = lines[lineIndex];
+      const cells = value => value.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
+      const separators = lines[lineIndex + 1] && cells(lines[lineIndex + 1]);
+      if (line.includes('|') && separators?.length > 1 && separators.every(cell => /^:?-{3,}:?$/.test(cell))) {
+        flush(); list = null;
+        const wrap = document.createElement('div'); wrap.className = 'markdown-table'; const table = document.createElement('table'), head = document.createElement('thead'), body = document.createElement('tbody');
+        const addRow = (target, values, tag) => { const row = document.createElement('tr'); for (const value of values) { const cell = document.createElement(tag); inline(cell, value); row.append(cell); } target.append(row); };
+        addRow(head, cells(line), 'th'); lineIndex++;
+        while (lineIndex + 1 < lines.length && lines[lineIndex + 1].trim() && lines[lineIndex + 1].includes('|')) addRow(body, cells(lines[++lineIndex]), 'td');
+        table.append(head, body); wrap.append(table); parent.append(wrap); continue;
+      }
       const h = line.match(/^(#{1,3})\s+(.+)$/), li = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.+)$/);
       if (h) { flush(); list = null; const el = document.createElement(`h${h[1].length}`); inline(el, h[2]); parent.append(el); }
       else if (li) { flush(); if (!list) { list = document.createElement(/^\s*\d/.test(line) ? 'ol' : 'ul'); parent.append(list); } const el = document.createElement('li'); inline(el, li[1]); list.append(el); }
@@ -159,40 +171,121 @@ function markdown(parent, source) {
     flush();
   }
 }
+// Remove only standalone transport UI directives, never examples in fenced code.
+function transcriptText(source) {
+  let fence = null;
+  return String(source || '').split('\n').filter(line => {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/);
+    if (marker) { if (!fence) fence = marker[1]; else if (marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null; return true; }
+    return fence || !/^\s*::browser-complete\{title="[^"\r\n]*"\}\s*$/.test(line);
+  }).join('\n').trim();
+}
+function reconcile(parent, children) {
+  children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] || null); });
+  const wanted = new Set(children); for (const child of [...parent.children]) if (!wanted.has(child)) child.remove();
+}
+function workLabel(items, working) {
+  if (working) return 'Working…';
+  const time = items.find(i => Number.isFinite(i.turnDurationMs));
+  const duration = time?.turnDurationMs;
+  if (duration != null) {
+    const seconds = Math.floor(duration / 1000), minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
+    return 'Worked for ' + (hours ? `${hours}h ${minutes % 60}m` : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`);
+  }
+  return 'Work details';
+}
+function fileSummary(items) {
+  const files = new Map();
+  for (const item of items) for (const change of item.changes || []) {
+    let entry = files.get(change.path);
+    if (!entry) { entry = { path: change.path, added: 0, removed: 0, diffs: [] }; files.set(change.path, entry); }
+    entry.diffs.push(change.diff);
+    let hunk = false;
+    for (const line of change.diff.split('\n')) {
+      if (line.startsWith('diff --git ')) hunk = false;
+      if (line.startsWith('@@')) hunk = true;
+      if (!hunk && /^(?:\+\+\+|---)(?:\s|$)/.test(line)) continue;
+      if (line.startsWith('+')) entry.added++;
+      if (line.startsWith('-')) entry.removed++;
+    }
+  }
+  return [...files.values()];
+}
+function changeCard(group, items) {
+  const files = fileSummary(items), key = JSON.stringify(files);
+  if (!files.length) { group.card?.remove(); group.card = null; group.filesKey = ''; return null; }
+  if (group.filesKey === key) return group.card;
+  const card = document.createElement('section'); card.className = 'change-card'; card.setAttribute('aria-label', 'Edited files');
+  const head = document.createElement('div'); head.className = 'change-card-heading';
+  const icon = document.createElement('span'); icon.className = 'change-card-icon'; icon.textContent = '±'; icon.setAttribute('aria-hidden', 'true');
+  const title = document.createElement('div'), label = document.createElement('strong'); label.textContent = `Edited ${files.length} file${files.length === 1 ? '' : 's'}`;
+  const counts = document.createElement('div'); counts.className = 'change-counts';
+  const stats = (parent, added, removed) => { const plus = document.createElement('span'), minus = document.createElement('span'); plus.className = 'diff-added'; minus.className = 'diff-removed'; plus.textContent = `+${added}`; minus.textContent = `−${removed}`; parent.append(plus, minus); };
+  stats(counts, files.reduce((n,f) => n + f.added, 0), files.reduce((n,f) => n + f.removed, 0)); title.append(label, counts);
+  const rows = document.createElement('div'); rows.className = 'change-files';
+  const view = button('View changes', () => { const open = view.getAttribute('aria-expanded') !== 'true'; view.setAttribute('aria-expanded', String(open)); for (const detail of rows.children) detail.open = open; }, 'view-changes'); view.setAttribute('aria-expanded','false');
+  head.append(icon, title, view); card.append(head, rows);
+  for (const file of files) {
+    const detail = document.createElement('details'); detail.className = 'change-file'; const summary = document.createElement('summary');
+    const name = document.createElement('span'); name.className = 'change-path'; name.textContent = file.path; name.title = file.path;
+    const count = document.createElement('span'); count.className = 'change-counts'; stats(count, file.added, file.removed); summary.append(name, count);
+    const pre = document.createElement('pre'); pre.textContent = file.diffs.join('\n\n') || 'No recorded diff available.'; detail.append(summary, pre); rows.append(detail);
+  }
+  group.card?.replaceWith(card); group.card = card; group.filesKey = key; return card;
+}
 function renderMessages(next) {
   const messages = $('messages'), switched = conversationKey !== next.thread?.id;
   const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
   const previousHeight = messages.scrollHeight, previousTop = messages.scrollTop;
-  if (switched) { conversationKey = next.thread?.id; orderKey = ''; messageNodes.clear(); activities.clear(); messages.replaceChildren(); }
+  if (switched) { conversationKey = next.thread?.id; orderKey = ''; messageNodes.clear(); activities.clear(); turnNodes.clear(); messages.replaceChildren(); }
   let earlier = $('earlier');
-  if (next.hasOlder && !earlier) { earlier = button('Load earlier messages', () => emit('older')); earlier.id = 'earlier'; messages.prepend(earlier); }
+  if (next.hasOlder && !earlier) { earlier = button('Load earlier messages', () => emit('older')); earlier.id = 'earlier'; }
   if (earlier) { earlier.hidden = !next.hasOlder; earlier.disabled = !!next.busy; }
-  const nextOrder = (next.items || []).map(item => item.id).join('|'); let activity, toolCount = 0;
-  if (orderKey !== nextOrder) { const ids = new Set((next.items || []).map(item => item.id)); for (const [id, node] of messageNodes) if (!ids.has(id)) { node.row.remove(); messageNodes.delete(id); } }
-  for (const item of next.items || []) {
-    const tool = !['userMessage', 'agentMessage'].includes(item.type);
-    let node = messageNodes.get(item.id);
-    if (!node) {
-      const row = document.createElement(tool ? 'details' : 'article'); row.className = tool ? 'tool-row' : `message ${item.type}`;
-      const label = tool ? document.createElement('summary') : null; const text = document.createElement(tool ? 'pre' : 'div'); text.className = tool ? '' : 'markdown';
-      if (label) row.append(label); row.append(text);
-      if (item.type === 'agentMessage') { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); row.append(actions); }
-      node = { row, label, text }; messageNodes.set(item.id, node);
-    }
-    if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'} · ${item.status || ''}`;
-    if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (item.type === 'agentMessage') markdown(node.text, item.text); else node.text.textContent = item.text; }
-    if (tool) {
-      if (!activity) {
-        activity = activities.get(item.id);
-        if (!activity) { const row = document.createElement('details'); row.className = 'activity'; const summary = document.createElement('summary'); row.append(summary); activity = { row, summary }; activities.set(item.id, activity); }
-        toolCount = 0; if (orderKey !== nextOrder) messages.append(activity.row);
-      }
-      toolCount++; activity.summary.textContent = `${next.busy ? 'Working…' : 'Work details'} · ${toolCount} action${toolCount > 1 ? 's' : ''}`;
-      if (orderKey !== nextOrder) activity.row.append(node.row);
-    } else { activity = null; if (orderKey !== nextOrder) messages.append(node.row); }
+  const items = (next.items || []).map(item => ({ ...item, text: item.type === 'agentMessage' ? transcriptText(item.text) : item.text })).filter(item => item.type !== 'agentMessage' || item.text);
+  const nextOrder = items.map(item => item.id).join('|'), groups = new Map(); let fallback = 'legacy';
+  for (const item of items) {
+    if (item.type === 'userMessage') fallback = item.id;
+    const key = item.turnId || fallback;
+    if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item);
   }
+  const validIds = new Set(items.map(item => item.id));
+  for (const [id, node] of messageNodes) if (!validIds.has(id)) { node.row.remove(); messageNodes.delete(id); }
+  const top = earlier ? [earlier] : [];
+  for (const [id, entries] of groups) {
+    let group = turnNodes.get(id);
+    if (!group) { const row = document.createElement('section'); row.className = 'conversation-turn'; row.dataset.turnId = id; group = { row }; turnNodes.set(id, group); }
+    const working = !!(next.busy || next.externalActive) && (next.activeTurn ? id === next.activeTurn : id === [...groups.keys()].at(-1));
+    const hasAnswer = entries.some(item => item.type === 'agentMessage' && item.phase !== 'commentary');
+    const latestProgress = working && !hasAnswer ? entries.filter(item => item.type === 'agentMessage' && item.phase === 'commentary').at(-1) : null;
+    const before = [], work = [], answers = [];
+    for (const item of entries) {
+      const tool = !['userMessage', 'agentMessage'].includes(item.type);
+      let node = messageNodes.get(item.id);
+      if (!node) {
+        const row = document.createElement(tool ? 'details' : 'article'); row.className = tool ? 'tool-row' : `message ${item.type}`;
+        const label = tool ? document.createElement('summary') : null, text = document.createElement(tool ? 'pre' : 'div'); text.className = tool ? '' : 'markdown';
+        if (label) row.append(label); row.append(text); node = { row, label, text }; messageNodes.set(item.id, node);
+        if (item.type === 'agentMessage') { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); row.append(actions); }
+      }
+      if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'} · ${item.status || ''}`;
+      if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (item.type === 'agentMessage') markdown(node.text, item.text); else node.text.textContent = item.text; }
+      const commentary = item.type === 'agentMessage' && item.phase === 'commentary';
+      node.row.classList.toggle('commentary', commentary);
+      if (item.type === 'userMessage') before.push(node.row);
+      else if (tool || (commentary && (hasAnswer || (working && item.id !== latestProgress?.id)))) work.push(node.row);
+      else answers.push(node.row); // Unknown/partial phases remain visible; never discard legacy answers.
+    }
+    let activity = activities.get(id);
+    if (work.length) {
+      if (!activity) { const row = document.createElement('details'), summary = document.createElement('summary'); row.className = 'activity'; activity = { row, summary }; activities.set(id, activity); }
+      activity.summary.textContent = workLabel(entries, working); reconcile(activity.row, [activity.summary, ...work]);
+    }
+    const card = changeCard(group, entries);
+    reconcile(group.row, [...before, ...(work.length ? [activity.row] : []), ...answers, ...(card ? [card] : [])]); top.push(group.row);
+  }
+  for (const [id, group] of turnNodes) if (!groups.has(id)) { group.row.remove(); turnNodes.delete(id); activities.delete(id); }
+  reconcile(messages, top);
   const prepended = !switched && orderKey && nextOrder.endsWith(orderKey) && orderKey !== nextOrder;
-  if (orderKey !== nextOrder) for (const [id, entry] of activities) if (!entry.row.querySelector('.tool-row')) { entry.row.remove(); activities.delete(id); }
   orderKey = nextOrder;
   if (prepended) messages.scrollTop = previousTop + messages.scrollHeight - previousHeight;
   else if (switched || nearBottom) messages.scrollTop = messages.scrollHeight;

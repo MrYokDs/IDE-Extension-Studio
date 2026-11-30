@@ -20,13 +20,13 @@
 </section>
 <section id="account" hidden><span id="plan">Not connected</span><button id="login">Sign in with ChatGPT</button></section>
 <div id="notice" role="status"></div>
-<section id="locked" role="status" hidden><strong>This chat is active in another app</strong><span>Stop it there, then refresh to continue here.</span><button id="retry">Retry</button></section>
 <section id="projects" aria-label="Chats and projects">
   <input id="search" type="search" aria-label="Search chats" placeholder="Search chats…" hidden><div id="groups"></div>
   <svg class="watermark" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 23c-2-13 16-18 22-8 10-4 20 7 15 16 10 7 3 24-9 20-7 10-23 7-25-4C5 48 1 30 16 23Z"/><path d="m24 27 6 6-6 6m12 0h8"/></svg>
 </section>
 <main id="messages" aria-label="Conversation" aria-live="polite" hidden></main>
 <section id="queued" aria-label="Queued follow-ups" hidden></section>
+<section id="locked" role="status" hidden><svg class="locked-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><strong>This chat is active in another app</strong><span>Stop it there, then refresh to continue here.</span><button id="retry">Retry</button></section>
 <section id="composer" aria-label="Message composer">
   <div id="working"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a1 1 0 0 1 1 1v10H4v-10a1 1 0 0 1 1-1ZM2 18.5h20"/></svg><span>Work locally</span><span id="folder"></span></div>
   <div class="composer-card">
