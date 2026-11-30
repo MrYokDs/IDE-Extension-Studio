@@ -222,3 +222,12 @@ test('named Custom cancellation never resumes or starts work, and invalid ids ne
  const legacy = build('custom', [], {sandbox_mode:'read-only',approval_policy:'on-request',permissions:{unused:{extends:':workspace'}}});
  assert.deepEqual(legacy.turn.sandboxPolicy, {type:'readOnly'});
 });
+
+test('named profiles round-trip nullable config/read fields without invalid TOML null conversion', () => {
+ const {buildPermissionPolicy: build} = require('../permission-policy');
+ const definitions={team:{description:null,extends:':read-only',workspace_roots:null,filesystem:null,network:{enabled:false,allowed_domains:[],proxy_url:null}}};
+ const p=build('custom',[],{default_permissions:'team',permissions:definitions});
+ assert.deepEqual(p.thread.config.permissions,{team:{extends:':read-only',network:{enabled:false,allowed_domains:[]}}});
+ assert.equal(definitions.team.workspace_roots,null); assert.equal(p.turn.permissions,'team'); assert.ok(p.consentScope.includes('workspace_roots'));
+ assert.throws(()=>build('custom',[],{default_permissions:'team',permissions:{team:{filesystem:{rules:[null]}}}}),/null array entries/);
+});

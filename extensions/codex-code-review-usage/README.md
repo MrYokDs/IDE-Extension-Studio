@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.7.10 — independent chat preview
+# Codex Code Review & Usage 0.7.11 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -102,7 +102,7 @@ The independent OAuth trial was blocked before authorization by the workspace po
 
 ## Required extension
 
-Only `openai.chatgpt` is required for existing Codex sign-in. antigravityQuota is not a dependency and its API/data is not used. An older separately installed copy is not automatically uninstalled; disable it if you want to avoid duplicate quota items.
+An independently installed Codex desktop runtime or standalone CLI is required. `openai.chatgpt` is not required or used for runtime resolution or chat navigation. Codex Audio is a separate companion for dictation. antigravityQuota is not a dependency and its API/data is not used. The official coding extension may remain installed as a fallback while preview acceptance is incomplete.
 
 ## Antigravity IDE (0.6.0)
 
@@ -122,7 +122,7 @@ Open each dashboard from its bottom status-bar item; dashboard headers no longer
 
 Open **Codex Projects** in the Activity Bar for a separate Projects & Chats tree. The default scope is Current workspace; use the filter button or Codex Projects: Choose Scope to show All projects. Refresh reads up to 1,000 non-archived chat titles and recorded working folders through app-server thread/list with useStateDbOnly=true. No turns/transcripts are requested and chat metadata is not saved in the repository. Only opening/refreshing the view performs a list request, not Usage polling.
 
-Folders group by their recorded cwd, which can differ from custom project labels/membership in the desktop app; worktrees or migrated paths can appear separately. Clicking a chat routes through the installed official extension URI handler (/local/thread-id). This is an internal IDE integration verified against installed Codex 26.1021.22027 and can change in later versions; live UI navigation remains a visual verification step. The original Codex Chats list is not patched or replaced.
+Folders group by their recorded cwd, which can differ from custom project labels/membership in the desktop app; worktrees or migrated paths can appear separately. Clicking a chat opens our independent Codex Chat view through `codexChat.openThread`. Desktop membership metadata also supplies project groups in that view. The original official Codex Chats list is not patched.
 
 Settings: codexProjects.enabled (true) and codexProjects.scope (workspace/all). Selecting another project does not open its files or switch IDE workspaces automatically. Displaying a title list and navigating to an existing chat does not send a new model turn.
 
@@ -143,7 +143,7 @@ Speed and memory controls write the runtime-selected user config through version
 
 Usage reads the same backend adapters as the existing dashboard. MCP, hooks and local plugin inventory use native read-only RPCs; plugin installation and complete catalog management are not implemented. App language and voice-dictionary controls are explicitly unavailable until their complete client contracts are implemented. The window approximates the supplied reference; it does not claim 100% functional or pixel parity.
 
-### Full access and Custom permissions (0.7.10 preview)
+### Full access and Custom permissions (0.7.11 preview)
 Full access uses `danger-full-access` / `dangerFullAccess` and approval policy `never`, within the runtime's OS and organization constraints. Custom reads the effective `config/read` result for the chat working directory before each turn, including sandbox mode, approval policy/reviewer and workspace write roots/network/temp exclusions. It does not edit config.toml. Thread resume and turn start receive matching explicit policies, so changing from a previous mode does not leave its overrides in place.
 
 Selecting either mode requires a native scope confirmation. Accepted scope is remembered only for this IDE session and workspace; changed Custom configuration requires fresh confirmation. Saved UI selection cannot bypass the check at send time. Stop the active task and clear its queue before changing modes. Existing Ask for approval, Approve for me and legacy read-only modes retain their behavior.
@@ -161,3 +161,6 @@ extends = ":read-only"
 ```
 
 The runtime must support named permissions. Unsupported built-ins, inheritance cycles and invalid rules are rejected by the native runtime; the extension never retries with broader permissions. It does not rewrite your configuration.
+
+### Named profile live validation (0.7.11)
+Native `config/read` returns null optional profile fields. Before passing profile definitions as native config overrides, the adapter removes null object fields because TOML does not support null. Explicit false values and empty arrays remain intact; null array entries are rejected. A real read-only named-profile thread/turn completed a one-message marker smoke with no tools. The ephemeral smoke skips title persistence and uses a test callback for scope confirmation: it does not prove the native confirmation dialog was accepted through the UI. No global config was changed.

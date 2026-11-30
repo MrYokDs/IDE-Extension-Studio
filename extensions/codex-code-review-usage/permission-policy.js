@@ -1,5 +1,16 @@
 'use strict';
 const path = require('node:path');
+function profileConfig(value, depth = 0) {
+  if (depth > 32) throw Error('Permissions profile nesting exceeds the supported limit.');
+  if (Array.isArray(value)) return value.map(item => {
+    if (item == null) throw Error('Permissions profiles cannot contain null array entries.');
+    return profileConfig(item, depth + 1);
+  });
+  // config/read materializes absent optional fields as null. TOML has no null;
+  // the native JSON-to-TOML override converter otherwise turns these into "".
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([, item]) => item != null).map(([key, item]) => [key, profileConfig(item, depth + 1)]));
+  return value;
+}
 function buildPermissionPolicy(mode, folders, config) {
   const modes = ['workspace-write', 'auto-review', 'read-only', 'full-access', 'custom'];
   if (!modes.includes(mode)) throw Error('Unsupported permission mode.');
@@ -30,7 +41,7 @@ function buildPermissionPolicy(mode, folders, config) {
     const definitions = config.permissions || {};
     const details = config.permissions?.[profile];
     return {
-      mode, thread: { ...common, config: { permissions: definitions, default_permissions: profile } }, turn: { ...common },
+      mode, thread: { ...common, config: { permissions: profileConfig(definitions), default_permissions: profile } }, turn: { ...common },
       // Include all definitions so a changed inherited parent invalidates consent.
       consentScope: JSON.stringify(definitions),
       summary: `Permissions profile: ${profile}\nApproval: ${approval == null ? 'runtime default' : typeof approval === 'string' ? approval : 'granular'}\nReviewer: ${reviewer}\nThe runtime resolves this profile, inherited rules and organization restrictions.\n${details ? JSON.stringify({ extends: details.extends, filesystem: details.filesystem, network: details.network, workspace_roots: details.workspace_roots }, null, 2).slice(0, 12000) : 'Built-in profile; permissions are resolved by the runtime.'}`

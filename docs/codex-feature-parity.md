@@ -1,4 +1,4 @@
-# Codex replacement acceptance — 0.7.6 preview
+# Codex replacement acceptance — 0.7.11 preview
 
 The requested target remains full replacement of the official IDE extension. This preview does **not** satisfy 100% functional or pixel parity. Keep the official coding extension available until the workflows you need pass acceptance. It is no longer a manifest dependency or an execution/UI routing target.
 
@@ -32,7 +32,7 @@ The requested target remains full replacement of the official IDE extension. Thi
 | Plugins/skills/apps and full MCP settings | MCP/hooks/local-plugin inventories in settings; config may be opened | Installation, remote catalog, complete management and elicitation remain required |
 | Full Markdown/artifacts/actions | Partial | Safe Markdown and copy supported; richer artifacts and all original message actions are incomplete |
 
-Automated validation: 95/95 tests pass. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
+Automated validation: 102/102 tests pass in 0.7.11. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
 
 ## Dictation behavior and data handling
 
@@ -53,3 +53,10 @@ Full access and legacy config-based Custom are now selectable. Both require a na
 ## Named Custom permissions (0.7.10)
 - Supports default_permissions identifiers, custom definitions and runtime-resolved inheritance; exclusive native permissions vs legacy sandbox fields on both thread and turn. Parent-definition changes invalidate session consent. Old runtimes and invalid native rules fail without fallback.
 - Native ephemeral read-only profile accepted without inference; unrestricted execution and full official parity are not claimed.
+
+## Live Custom acceptance (0.7.11, 2026-11-30)
+- Reloaded the actual Antigravity IDE window; Extensions showed 0.7.10 loaded. Native confirmation requests were not acted on by automation. End-to-end UI mode selection remains a user-assisted acceptance step.
+- A real Custom-service/config-read test found that nullable optional fields in runtime profile definitions became empty strings in JSON-to-TOML overrides, rejecting thread/start. Fixed by omitting null object fields while preserving false/empty arrays; invalid null array entries fail closed.
+- After the fix, an isolated process selected studio_acceptance_readonly via process-only config overrides; config/read returned it, thread/start reported that profile and readOnly sandbox, and turn/start used the same permissions without sandboxPolicy. A real model returned CUSTOM_PROFILE_OK and completed with zero command/file/MCP items. This consumed one short inference. No global config was modified.
+- The smoke used an ephemeral thread, skipped thread/name/set (unsupported for ephemeral threads), and supplied a test scope-confirmation callback. Therefore it proves native profile execution through the service, not native UI confirmation or title persistence. Full-access execution and all official parity are not claimed.
+- Built, installed and reloaded the fix; the actual IDE Extensions list showed 0.7.11. No native security confirmation was accepted by automation.
