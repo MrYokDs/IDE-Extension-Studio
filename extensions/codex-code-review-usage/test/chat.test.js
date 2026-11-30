@@ -175,3 +175,22 @@ test('detached review starts a separate read-only thread and context usage is sc
 test('selected speed is applied only as the explicit per-turn service tier override', async () => {
  const h = harness({ chatPreferences: () => ({ speed: 'fast' }) }); await h.service.refresh(); await h.service.send({ text: 'Run', model: 'model' }); assert.equal(h.calls.find(x => x.method === 'turn/start').params.serviceTierForTurn, 'fast'); h.service.dispose();
 });
+
+
+test('Full access needs explicit authorization and sends unrestricted policy only after acceptance', async () => {
+ const rejected = harness({ confirmPermissionMode: async () => false }); await rejected.service.refresh(); await assert.rejects(rejected.service.send({ text: 'Task', model: 'model', mode: 'full-access' }), /cancelled/); assert.ok(!rejected.calls.some(x => ['thread/start', 'thread/resume', 'turn/start'].includes(x.method))); rejected.service.dispose();
+ let confirmations = 0; const allowed = harness({ confirmPermissionMode: async policy => { confirmations++; assert.equal(policy.mode, 'full-access'); return true; } }); await allowed.service.refresh(); await allowed.service.selectPermissionMode('full-access'); await allowed.service.send({ text: 'Task', model: 'model', mode: 'full-access' });
+ const turn = allowed.calls.find(x => x.method === 'turn/start').params; assert.deepEqual(turn.sandboxPolicy, { type: 'dangerFullAccess' }); assert.equal(turn.approvalPolicy, 'never'); assert.equal(confirmations, 1); allowed.service.dispose();
+});
+test('Custom applies effective config to both thread and turn and reauthorizes changed scope', async () => {
+ let network = false, confirmations = 0; const h = harness({ confirmPermissionMode: async () => { confirmations++; return true; } });
+ const request = h.rpc.request; h.rpc.request = async (method, params) => method === 'config/read' ? { config: { sandbox_mode: 'workspace-write', approval_policy: 'untrusted', approvals_reviewer: 'user', sandbox_workspace_write: { writable_roots: ['F:/extra'], network_access: network, exclude_slash_tmp: true } } } : request(method, params);
+ await h.service.refresh(); await h.service.selectPermissionMode('custom'); network = true; await h.service.send({ text: 'Task', model: 'model', mode: 'custom' });
+ const resume = h.calls.find(x => x.method === 'thread/start').params; assert.equal(resume.config.sandbox_workspace_write.network_access, true);
+ const turn = h.calls.find(x => x.method === 'turn/start').params; assert.equal(turn.approvalPolicy, 'untrusted'); assert.equal(turn.sandboxPolicy.networkAccess, true); assert.deepEqual(turn.sandboxPolicy.writableRoots, ['F:/extra']); assert.equal(confirmations, 2); h.service.dispose();
+});
+test('Custom rejects missing and unsupported config instead of silently using workspace defaults', () => {
+ const { buildPermissionPolicy } = require('../permission-policy'); assert.throws(() => buildPermissionPolicy('custom', [], {}), /explicit/);
+ assert.throws(() => buildPermissionPolicy('custom', [], { sandbox_mode: 'workspace-write', approval_policy: 'never', sandbox_workspace_write: { writable_roots: ['relative'] } }), /absolute/);
+ const readonly = buildPermissionPolicy('custom', [], { sandbox_mode: 'read-only', approval_policy: 'on-request' }); assert.deepEqual(readonly.turn.sandboxPolicy, { type: 'readOnly' });
+});

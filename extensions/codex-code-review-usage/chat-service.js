@@ -1,5 +1,6 @@
 'use strict';
 const { EventEmitter } = require('node:events');
+const { buildPermissionPolicy } = require('./permission-policy');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { CodexRPC } = require('./rpc-client');
@@ -169,7 +170,23 @@ class ChatService extends EventEmitter {
   }
   async logout() {
     if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups before signing out.');
-    await this.call('account/logout'); this.account = null; this.models = []; this.groups = []; this.threads.clear(); await this.newChat();
+    await this.call('account/logout'); this.permissionGrants?.clear(); this.account = null; this.models = []; this.groups = []; this.threads.clear(); await this.newChat();
+  }
+  async permissionPolicy(mode, cwd) {
+    const config = mode === 'custom' ? (await this.call('config/read', { cwd, includeLayers: false })).config : null;
+    const policy = buildPermissionPolicy(mode, this.options.workspaceFolders?.() || [], config);
+    if (mode === 'full-access' || mode === 'custom') {
+      const key = JSON.stringify([mode, cwd, policy.thread, policy.turn]); this.permissionGrants ||= new Set();
+      if (!this.permissionGrants.has(key)) { if (!await this.options.confirmPermissionMode?.(policy)) throw Error('Permission mode change cancelled.'); this.permissionGrants.add(key); }
+    }
+    return policy;
+  }
+  async selectPermissionMode(mode) {
+    if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups before changing permission modes.');
+    if (!this.options.trusted?.()) throw Error('Trust this workspace before changing permission modes.');
+    const cwd = this.thread?.cwd || this.options.workspaceFolders?.()[0];
+    if (!cwd) throw Error('Open a workspace folder first.');
+    await this.permissionPolicy(mode, cwd); this.emit('permissionMode', mode);
   }
   async send({ text = '', model, effort, mode = 'workspace-write', context = '', images = [] }) {
     if (this.busy) throw Error('Wait for the current task or stop it first.');
@@ -183,12 +200,11 @@ class ChatService extends EventEmitter {
     const selected = this.models.find(m => m.model === model || m.id === model) || this.models.find(m => m.isDefault) || this.models[0];
     if (!selected) throw Error('Refresh the model list before sending.');
     this.selectModel(selected.id);
-    if (!['read-only', 'workspace-write', 'auto-review'].includes(mode)) throw Error('Unsupported permission mode.');
     const reviewInstructions = this.options.reviewInstructions?.();
-    const reviewer = mode === 'auto-review' ? 'auto_review' : 'user';
-    const sandbox = mode === 'read-only' ? 'read-only' : 'workspace-write', policy = { approvalPolicy: 'on-request', approvalsReviewer: reviewer, sandbox, cwd, model: selected.model, ...(reviewInstructions ? { developerInstructions: reviewInstructions } : {}) };
     this.busy = true; this.sendingTurn = true; this.stopRequested = false; this.emit('update');
     try {
+      const permissions = await this.permissionPolicy(mode, cwd);
+      const policy = { ...permissions.thread, cwd, model: selected.model, ...(reviewInstructions ? { developerInstructions: reviewInstructions } : {}) };
       const project = this.runtimeProjects?.find(project => project.roots.some(root => same(root, cwd)));
       const isNew = !this.thread;
       const response = this.thread ? await this.call('thread/resume', { threadId: this.thread.id, ...policy, excludeTurns: true }) : await this.call('thread/start', { ...policy, ...(project ? { projectId: project.id } : {}) });
@@ -198,7 +214,7 @@ class ChatService extends EventEmitter {
       this.threads.set(this.thread.id, { id: this.thread.id, name: this.thread.name, cwd, updatedAt: Date.now() / 1000, projectId: project?.id });
       const input = [{ type: 'text', text: (text.trim() || 'Please inspect the attached image.') + (context ? `\n\nIDE context supplied by the user:\n${context.slice(0, 60000)}` : '') }, ...images.map(url => ({ type: 'image', url }))];
       this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: text.trim() + (images.length ? `\n[${images.length} image attachment${images.length === 1 ? '' : 's'}]` : '') });
-      const turn = await this.call('turn/start', { ...(['fast', 'default'].includes(this.options.chatPreferences?.().speed) ? { serviceTierForTurn: this.options.chatPreferences().speed } : {}), threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), approvalPolicy: 'on-request', approvalsReviewer: reviewer, sandboxPolicy: mode === 'read-only' ? { type: 'readOnly' } : { type: 'workspaceWrite', writableRoots: folders, networkAccess: false } });
+      const turn = await this.call('turn/start', { ...(['fast', 'default'].includes(this.options.chatPreferences?.().speed) ? { serviceTierForTurn: this.options.chatPreferences().speed } : {}), threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), ...permissions.turn });
       if (this.busy) this.activeTurn = turn.turn?.id || this.activeTurn;
       if (this.stopRequested && this.activeTurn) await this.stop();
       this.emit('update');
@@ -216,7 +232,7 @@ class ChatService extends EventEmitter {
     if (method === 'account/updated') {
       const mode = p.authMode === 'chatgptAuthTokens' ? 'chatgpt' : p.authMode;
       if (!this.account || !Object.hasOwn(p, 'authMode') || (mode === this.account.type && (typeof p.planType !== 'string' || p.planType === this.account.plan))) return;
-      this.queuePaused = true; this.emit('notice', 'Codex sign-in changed. Refresh account status before continuing; queued follow-ups are paused.'); this.emit('update'); return;
+      this.permissionGrants?.clear(); this.queuePaused = true; this.emit('notice', 'Codex sign-in changed. Refresh account status before continuing; queued follow-ups are paused.'); this.emit('update'); return;
     }
     if (!this.thread || p.threadId !== this.thread.id) return;
     if (method === 'turn/started') { this.activeTurn = p.turn?.id; this.busy = true; }

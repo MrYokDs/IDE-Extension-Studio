@@ -25,6 +25,7 @@ function installCodexChat(vscode, context, options = {}) {
   const pendingActions = []; let settings;
   const folders = () => (vscode.workspace.workspaceFolders || []).map(f => f.uri.fsPath);
   const service = options.service || new ChatService({
+    confirmPermissionMode: async policy => await vscode.window.showWarningMessage(policy.mode === 'full-access' ? 'Enable Full access for Codex?' : 'Use permissions from config.toml?', { modal: true, detail: policy.summary + '\n\nThis applies to later tasks in this workspace for this IDE session. It does not bypass operating-system or organization restrictions.' }, 'Use this mode') === 'Use this mode',
     chatPreferences: () => settings?.preferences() || {},
     executable: () => vscode.workspace.getConfiguration('codexChat').get('executable', ''),
     workspaceFolders: folders, folders: () => vscode.workspace.getConfiguration('codexProjects').get('scope', 'all') === 'workspace' ? folders() : null,
@@ -69,6 +70,7 @@ function installCodexChat(vscode, context, options = {}) {
   };
   const update = () => { if (timer) return; timer = setTimeout(() => { timer = null; post({ type: 'state', state: service.snapshot() }); }, 60); };
   service.on('update', update);
+  service.on('permissionMode', mode => post({ type: 'permissionMode', mode }));
   service.on('notice', message => post({ type: 'notice', message }));
   service.on('login', async result => { post({ type: result.success ? 'notice' : 'error', message: result.success ? 'Signed in.' : 'Sign-in was not completed.' }); if (result.success) { try { await service.refresh(); } catch (e) { post({ type: 'error', message: e.message }); } } });
   const refresh = async () => { if (!vscode.workspace.isTrusted) throw Error('Trust the workspace to connect Codex Chat.'); await service.refresh(); update(); };
@@ -133,6 +135,7 @@ function installCodexChat(vscode, context, options = {}) {
             case 'older': await service.older(); break;
             case 'open': if (typeof message.id === 'string') await service.openThread(message.id); break;
             case 'threadMenu': if (typeof message.id === 'string') await threadMenu(message.id); break;
+            case 'selectPermissionMode': await service.selectPermissionMode(message.mode); break;
             case 'selectModel': if (typeof message.model === 'string') service.selectModel(message.model); break;
             case 'removeQueued': service.removeQueued(message.id); break;
             case 'resumeQueue': await service.resumeQueue(); break;

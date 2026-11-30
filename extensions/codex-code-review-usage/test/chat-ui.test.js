@@ -153,8 +153,8 @@ test('saved composer preferences control send keys, follow-up steering and runti
 test('custom approval and reasoning menus preserve supported values, model defaults and outside dismissal', () => {
  const h = harness(); try {
   h.render({}); h.$('permissions-button').click(); assert.equal(h.$('permissions-menu').hidden, false);
-  h.$('permissions-menu').querySelector('[data-mode="auto-review"]').click(); assert.equal(h.$('permissions').value, 'auto-review'); assert.equal(h.$('permissions-button').textContent, 'Approve for me');
-  assert.equal(h.$('permissions-menu').querySelector('[data-mode="full-access"]').disabled, true);
+  h.$('permissions-menu').querySelector('[data-mode="auto-review"]').click(); assert.equal(h.posted.at(-1).type, 'selectPermissionMode'); h.dispatch({ type: 'permissionMode', mode: 'auto-review' }); assert.equal(h.$('permissions').value, 'auto-review'); assert.equal(h.$('permissions-button').textContent, 'Approve for me');
+  assert.equal(h.$('permissions-menu').querySelector('[data-mode="full-access"]').disabled, false); h.$('permissions-menu').querySelector('[data-mode="full-access"]').click(); assert.equal(h.posted.at(-1).mode, 'full-access'); assert.equal(h.$('permissions').value, 'auto-review');
   h.$('model-button').click(); h.$('effort-slider').value = '1'; h.$('effort-slider').dispatchEvent(new h.window.Event('input')); assert.equal(h.$('effort').value, 'high'); assert.equal(h.$('effort-label').textContent, 'High');
   h.$('effort-reset').click(); assert.equal(h.$('effort').value, 'low'); assert.equal(h.$('effort-label').textContent, 'Light');
   h.$('model-picker').click(); assert.equal(h.$('model-choices').hidden, false); h.$('model-choices').querySelector('button').click(); assert.equal(h.$('model-choices').hidden, true);

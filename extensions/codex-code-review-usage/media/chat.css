@@ -146,3 +146,6 @@ footer { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32p
 .model-check { color: #aaa; font-size: 16px; }
 body.vscode-light .permissions-menu, body.vscode-light .model-menu { background: #f4f4f4; color: #333; }
 body.vscode-light .permissions-menu small, body.vscode-light .permissions-heading, body.vscode-light .model-list-heading, body.vscode-light .default-model small { color: #666; }
+
+.permissions-menu [data-mode="full-access"] { color: #e7ba70; }
+.permissions-menu [data-mode="full-access"] small { color: inherit; }

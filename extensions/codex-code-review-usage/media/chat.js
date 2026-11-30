@@ -8,7 +8,7 @@ let attachments = [], dictationPhase = 'idle', preferences = { sendShortcut: 'en
 const messageNodes = new Map(), activities = new Map();
 const emit = (type, data = {}) => api.postMessage({ type, ...data });
 $('input').value = saved.draft || '';
-if (['workspace-write', 'read-only', 'auto-review'].includes(saved.mode)) $('permissions').value = saved.mode;
+if (['workspace-write', 'read-only', 'auto-review', 'full-access', 'custom'].includes(saved.mode)) $('permissions').value = saved.mode;
 function save() { api.setState({ draft: $('input').value, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, threadId: state.thread?.id, screen }); }
 function notice(message, error = false) { $('notice').textContent = message; $('notice').className = error ? 'error' : ''; }
 function button(text, callback, className = '') { const b = document.createElement('button'); b.textContent = text; b.className = className; b.addEventListener('click', callback); return b; }
@@ -57,10 +57,10 @@ $('model-picker').addEventListener('click', () => {
 });
 $('effort-slider').addEventListener('input', () => { const value = $('effort').options[Number($('effort-slider').value)]?.value; if (value) { $('effort').value = value; updateModelLabel(); } });
 $('effort-reset').addEventListener('click', () => { const model = state.models?.find(m => m.model === $('model').value); if (model?.efforts.includes(model.defaultEffort)) $('effort').value = model.defaultEffort; updateModelLabel(); });
-function syncPermissions() { const labels = { 'workspace-write': 'Ask for approval', 'auto-review': 'Approve for me', 'read-only': 'Read only' }; $('permissions-button').textContent = labels[$('permissions').value] || labels['workspace-write']; for (const b of document.querySelectorAll('[data-mode]')) { const checked = b.dataset.mode === $('permissions').value; b.setAttribute('aria-checked', String(checked)); const check = b.querySelector('.mode-check'); if (check) check.textContent = checked ? '✓' : ''; } }
+function syncPermissions() { const labels = { 'workspace-write': 'Ask for approval', 'auto-review': 'Approve for me', 'read-only': 'Read only', 'full-access': 'Full access', custom: 'Custom (config.toml)' }; $('permissions-button').textContent = labels[$('permissions').value] || labels['workspace-write']; for (const b of document.querySelectorAll('[data-mode]')) { const checked = b.dataset.mode === $('permissions').value; b.setAttribute('aria-checked', String(checked)); const check = b.querySelector('.mode-check'); if (check) check.textContent = checked ? '✓' : ''; } }
 $('approval-help').addEventListener('click', e => { e.preventDefault(); emit('openLink', { url: $('approval-help').href }); });
 $('permissions-button').addEventListener('click', () => { $('permissions-menu').hidden = !$('permissions-menu').hidden; $('permissions-button').setAttribute('aria-expanded', String(!$('permissions-menu').hidden)); $('model-menu').hidden = true; $('attach-menu').hidden = true; syncPermissions(); });
-for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { if (!['workspace-write', 'auto-review', 'read-only'].includes(b.dataset.mode)) return; $('permissions').value = b.dataset.mode; syncPermissions(); save(); $('permissions-menu').hidden = true; $('permissions-button').setAttribute('aria-expanded', 'false'); });
+for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { emit('selectPermissionMode', { mode: b.dataset.mode }); $('permissions-menu').hidden = true; $('permissions-button').setAttribute('aria-expanded', 'false'); });
 document.addEventListener('pointerdown', e => { for (const [menu, trigger] of [['model-menu', 'model-button'], ['permissions-menu', 'permissions-button']]) if (!$(menu).hidden && !$(menu).contains(e.target) && !$(trigger).contains(e.target)) { $(menu).hidden = true; $(trigger).setAttribute('aria-expanded', 'false'); } });
 document.addEventListener('keydown', e => {
   const target = e.target;
@@ -225,6 +225,7 @@ function renderAttachments(items) {
   for (const item of items) { const row = document.createElement('div'); row.className = 'attachment'; if (item.kind === 'image' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.preview || '')) { const image = document.createElement('img'); image.src = item.preview; image.alt = item.label; row.append(image); } const label = document.createElement('span'); label.textContent = item.label; row.append(label, button('×', () => emit('detach', { id: item.id }))); target.append(row); }
 }
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'permissionMode' && ['workspace-write', 'auto-review', 'read-only', 'full-access', 'custom'].includes(data.mode)) { $('permissions').value = data.mode; syncPermissions(); save(); }
   if (data.type === 'preferences') { preferences = { ...preferences, ...data.preferences }; render(state); }
   if (data.type === 'dictation') {
     dictationPhase = data.phase;
