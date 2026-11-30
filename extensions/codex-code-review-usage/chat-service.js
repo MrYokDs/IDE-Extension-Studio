@@ -176,7 +176,7 @@ class ChatService extends EventEmitter {
     const config = mode === 'custom' ? (await this.call('config/read', { cwd, includeLayers: false })).config : null;
     const policy = buildPermissionPolicy(mode, this.options.workspaceFolders?.() || [], config);
     if (mode === 'full-access' || mode === 'custom') {
-      const key = JSON.stringify([mode, cwd, policy.thread, policy.turn]); this.permissionGrants ||= new Set();
+      const key = JSON.stringify([mode, cwd, policy.thread, policy.turn, policy.consentScope]); this.permissionGrants ||= new Set();
       if (!this.permissionGrants.has(key)) { if (!await this.options.confirmPermissionMode?.(policy)) throw Error('Permission mode change cancelled.'); this.permissionGrants.add(key); }
     }
     return policy;

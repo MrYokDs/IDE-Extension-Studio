@@ -194,3 +194,31 @@ test('Custom rejects missing and unsupported config instead of silently using wo
  assert.throws(() => buildPermissionPolicy('custom', [], { sandbox_mode: 'workspace-write', approval_policy: 'never', sandbox_workspace_write: { writable_roots: ['relative'] } }), /absolute/);
  const readonly = buildPermissionPolicy('custom', [], { sandbox_mode: 'read-only', approval_policy: 'on-request' }); assert.deepEqual(readonly.turn.sandboxPolicy, { type: 'readOnly' });
 });
+
+test('named Custom profiles use native permissions on thread and turn without legacy sandbox overrides', async () => {
+ let parentNetwork = false, confirmations = 0;
+ const h = harness({ confirmPermissionMode: async p => { confirmations++; assert.match(p.summary, /team/); return true; } });
+ const request = h.rpc.request;
+ h.rpc.request = (method, params) => method === 'config/read' ? Promise.resolve({ config: { default_permissions: 'team', approval_policy: 'on-request', permissions: { base: { extends: ':read-only', network: { enabled: parentNetwork } }, team: { extends: 'base' } } } }) : request(method, params);
+ await h.service.refresh(); await h.service.selectPermissionMode('custom'); parentNetwork = true;
+ await h.service.send({ text: 'Task', model: 'model', mode: 'custom' });
+ for (const method of ['thread/start', 'turn/start']) {
+  const p = h.calls.find(c => c.method === method).params;
+  assert.equal(p.permissions, 'team'); assert.equal(p.approvalPolicy, 'on-request'); assert.ok(!Object.hasOwn(p, 'sandbox')); assert.ok(!Object.hasOwn(p, 'sandboxPolicy'));
+ }
+ assert.equal(h.calls.find(c => c.method === 'thread/start').params.config.permissions.base.network.enabled, true);
+ assert.equal(confirmations, 2); h.service.dispose();
+});
+
+test('named Custom cancellation never resumes or starts work, and invalid ids never fall back', async () => {
+ const h = harness({ confirmPermissionMode: async () => false }); const request = h.rpc.request;
+ h.rpc.request = (method, params) => method === 'config/read' ? Promise.resolve({config:{default_permissions: ':read-only'}}) : request(method, params);
+ await h.service.refresh(); await assert.rejects(h.service.send({text:'Task',model:'model',mode:'custom'}), /cancelled/);
+ assert.ok(!h.calls.some(c => ['thread/start','thread/resume','turn/start'].includes(c.method))); h.service.dispose();
+ const {buildPermissionPolicy: build} = require('../permission-policy');
+ for (const id of ['', 42, 'missing', '__proto__', 'bad\nid']) assert.throws(() => build('custom', [], {default_permissions:id,permissions:{}}), /profile/);
+ const builtin = build('custom', [], {default_permissions:':read-only'});
+ assert.equal(builtin.turn.permissions, ':read-only'); assert.ok(!Object.hasOwn(builtin.turn,'approvalPolicy'));
+ const legacy = build('custom', [], {sandbox_mode:'read-only',approval_policy:'on-request',permissions:{unused:{extends:':workspace'}}});
+ assert.deepEqual(legacy.turn.sandboxPolicy, {type:'readOnly'});
+});

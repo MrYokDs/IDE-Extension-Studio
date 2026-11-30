@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.7.9 — independent chat preview
+# Codex Code Review & Usage 0.7.10 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -143,9 +143,21 @@ Speed and memory controls write the runtime-selected user config through version
 
 Usage reads the same backend adapters as the existing dashboard. MCP, hooks and local plugin inventory use native read-only RPCs; plugin installation and complete catalog management are not implemented. App language and voice-dictionary controls are explicitly unavailable until their complete client contracts are implemented. The window approximates the supplied reference; it does not claim 100% functional or pixel parity.
 
-### Full access and Custom permissions (0.7.9 preview)
+### Full access and Custom permissions (0.7.10 preview)
 Full access uses `danger-full-access` / `dangerFullAccess` and approval policy `never`, within the runtime's OS and organization constraints. Custom reads the effective `config/read` result for the chat working directory before each turn, including sandbox mode, approval policy/reviewer and workspace write roots/network/temp exclusions. It does not edit config.toml. Thread resume and turn start receive matching explicit policies, so changing from a previous mode does not leave its overrides in place.
 
 Selecting either mode requires a native scope confirmation. Accepted scope is remembered only for this IDE session and workspace; changed Custom configuration requires fresh confirmation. Saved UI selection cannot bypass the check at send time. Stop the active task and clear its queue before changing modes. Existing Ask for approval, Approve for me and legacy read-only modes retain their behavior.
 
-Custom currently supports the legacy sandbox/approval configuration returned by the runtime, including granular approval policies. It rejects absent effective policies, invalid roots and named permissions-profile configuration rather than inventing a fallback. Config/profile features outside this adapter and complete official parity remain pending. No actual unrestricted model task was run during acceptance checks.
+Custom supports legacy sandbox/approval configuration (including granular policies) and named permissions selected by `default_permissions`. For named profiles it sends `permissions` on thread and turn requests without legacy sandbox overrides; the native runtime resolves inheritance, filesystem/network rules and organization constraints. Unused profile definitions do not disable legacy configuration. Invalid/missing selected profiles fail without fallback. The confirmation is renewed when any profile definition changes, including inherited parents. Complete official parity remains pending; no unrestricted model task was run during acceptance checks.
+
+Example in `config.toml` (choose Custom after saving):
+
+```toml
+default_permissions = "studio_readonly"
+approval_policy = "on-request"
+
+[permissions.studio_readonly]
+extends = ":read-only"
+```
+
+The runtime must support named permissions. Unsupported built-ins, inheritance cycles and invalid rules are rejected by the native runtime; the extension never retries with broader permissions. It does not rewrite your configuration.
