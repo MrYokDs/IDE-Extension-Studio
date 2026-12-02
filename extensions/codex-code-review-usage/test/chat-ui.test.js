@@ -249,6 +249,9 @@ test('request pictures are separate from the text bubble and writer-block states
  h.render({thread:{id:'one',cwd:'F:/project'},items:[{id:'u',type:'userMessage',text:'Compare images',images:[{index:0,available:false}]},{id:'f',type:'fileChange',text:'diff',changes:[{path:'F:\\project\\src\\file.js',diff:'@@ -1 +1 @@\n-old\n+new'}]}],externalActive:true});
  const article=h.window.document.querySelector('.userMessage');assert.equal(article.querySelector('.message-images').parentElement,article);assert.equal(article.querySelector('.markdown img'),null);
  assert.equal(h.window.document.querySelector('.change-path').textContent,'src/file.js');assert.equal(h.$('composer').hidden,true);assert.equal(h.$('input').disabled,true);assert.equal(h.$('locked-title').textContent,'This is open in another app');
+ const fileSummary = h.window.document.querySelector('.change-file > summary');
+ assert.match(fileSummary.title, /\+1 \/ −1\n\n@@ -1 \+1 @@\n-old\n\+new/);
+ assert.equal(fileSummary.parentElement.open, false);
  h.$('retry').click();assert.equal(h.posted.at(-1).type,'open');h.render({externalActive:false,availabilityUnknown:true});assert.match(h.$('locked-title').textContent,/could not be verified/);assert.equal(h.$('input').disabled,true);
  h.render({availabilityUnknown:false});assert.equal(h.$('locked').hidden,true);assert.equal(h.$('input').disabled,false);
  }finally{h.close();}

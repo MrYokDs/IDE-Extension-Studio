@@ -241,6 +241,16 @@ body.conversation { padding-left: 8px; padding-right: 8px; }
 .change-card-icon svg { width: 24px; height: 24px; }
 body.vscode-light .userMessage > .markdown { background: #eee; }
 body.vscode-light #messages { color: #333; }
-@media (max-width: 420px) { .userMessage > .markdown { max-width: 88%; } .history-image { width: 72px; height: 72px; } }
+#back { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; }
+#back svg { width: 16px; height: 16px; stroke-width: 1.4; }
+#messages { min-width: 0; scrollbar-gutter: stable; padding-inline: clamp(4px, 2.5vw, 20px); }
+.conversation-turn { width: 100%; min-width: 0; }
+.message .markdown { min-width: 0; overflow-wrap: anywhere; }
+.userMessage > .markdown { max-width: calc(100% - clamp(24px, 32vw - 70px, 220px)); padding-inline: clamp(10px, 3vw, 16px); }
+.change-card-heading { min-width: 0; flex-wrap: wrap; }
+.change-file > summary:hover { background: var(--vscode-list-hoverBackground, #383838); }
+.change-path { min-width: 0; }
+.change-file .change-counts { flex-shrink: 0; }
+@media (max-width: 420px) { .history-image { width: 72px; height: 72px; } }
 
 .turn-date { text-align: center; color: #999; font: 11px/1.5 "Segoe UI", Arial, sans-serif; margin: 26px 0; }

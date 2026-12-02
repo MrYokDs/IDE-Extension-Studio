@@ -284,9 +284,12 @@ function changeCard(group, items) {
   head.append(icon, title, view); card.append(head, rows);
   for (const file of files) {
     const detail = document.createElement('details'); detail.className = 'change-file'; const summary = document.createElement('summary');
-    const name = document.createElement('span'); name.className = 'change-path'; name.textContent = displayFilePath(file.path); name.title = file.path;
+    const name = document.createElement('span'); name.className = 'change-path'; name.textContent = displayFilePath(file.path);
     const count = document.createElement('span'); count.className = 'change-counts'; stats(count, file.added, file.removed); summary.append(name, count);
-    const pre = document.createElement('pre'); pre.textContent = file.diffs.join('\n\n') || 'No recorded diff available.'; detail.append(summary, pre); rows.append(detail);
+    const pre = document.createElement('pre'); pre.textContent = file.diffs.join('\n\n') || 'No recorded diff available.';
+    const excerpt = pre.textContent.split('\n', 7).slice(0, 6).map(line => line.length > 90 ? line.slice(0, 89) + '…' : line).join('\n');
+    summary.title = `${file.path}\n+${file.added} / −${file.removed}\n\n${excerpt}\n\nSelect to view the full recorded diff.`;
+    detail.append(summary, pre); rows.append(detail);
   }
   group.card?.replaceWith(card); group.card = card; group.filesKey = key; return card;
 }
