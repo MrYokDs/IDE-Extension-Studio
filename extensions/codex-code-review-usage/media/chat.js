@@ -77,7 +77,7 @@ function send(opposite = false) {
   if (dictationPhase !== 'idle' || sending || (screen === 'chat' && state.externalActive) || (!$('input').value.trim() && !attachments.some(a => a.kind === 'image')) || (screen === 'home' && state.busy)) return;
   pendingText = $('input').value; sending = true; $('send').disabled = true; notice('');
   const newThread = screen === 'home'; wantHome = false;
-  emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, context: $('context').checked, newThread, followUp: opposite ? preferences.followUp === 'steer' ? 'queue' : 'steer' : preferences.followUp });
+  emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, collaboration: state.collaborationMode || 'default', context: $('context').checked, newThread, followUp: opposite ? preferences.followUp === 'steer' ? 'queue' : 'steer' : preferences.followUp });
 }
 $('send').addEventListener('click', () => send());
 $('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing && (preferences.sendShortcut !== 'ctrl-enter' || e.ctrlKey || e.metaKey)) { e.preventDefault(); send(!!state.busy && (e.ctrlKey || e.metaKey)); } });
@@ -87,6 +87,56 @@ $('input').addEventListener('paste', e => {
   e.preventDefault(); if (file.size > 5 * 1024 * 1024) return notice('Images must be 5 MB or smaller.', true);
   const reader = new FileReader(); reader.onload = () => emit('pasteImage', { data: reader.result, name: file.name || 'Pasted image' }); reader.readAsDataURL(file);
 });
+const slashCommands = [
+  ['plan','Switch to Plan mode (optional prompt)'], ['code','Switch to Code mode (optional prompt)'],
+  ['review','Review uncommitted changes'], ['compact','Compact the current chat context'],
+  ['new','Start a new chat'], ['settings','Open Codex settings'], ['help','Show available commands']
+];
+let completionOptions = [], completionRange, completionRequest = 0, completionCursor = 0, completionKind;
+function closeCompletions() { $('completions').hidden = true; completionOptions = []; $('input').removeAttribute('aria-activedescendant'); $('input').setAttribute('aria-expanded','false'); }
+function renderCompletions(options, kind) {
+  completionOptions = options; completionKind = kind; completionCursor = 0; const list = $('completions'); list.replaceChildren(); list.hidden = !options.length;
+  $('input').setAttribute('aria-expanded', String(!!options.length));
+  options.forEach((option,index) => {
+    const row = button('', () => selectCompletion(index)); row.id = `completion-${index}`; row.setAttribute('role','option'); row.disabled = !!option.disabled;
+    const label = document.createElement('strong'), description = document.createElement('span'); label.textContent = option.label; description.textContent = option.description || '';
+    row.append(label,description); list.append(row);
+  });
+  completionCursor = Math.max(0,options.findIndex(o => !o.disabled)); highlightCompletion();
+}
+function highlightCompletion() { [...$('completions').children].forEach((row,index) => row.setAttribute('aria-selected',String(index === completionCursor))); if (completionOptions.length) $('input').setAttribute('aria-activedescendant',`completion-${completionCursor}`); }
+function updateCompletions() {
+  const input = $('input'), cursor = input.selectionStart ?? input.value.length, left = input.value.slice(0,cursor); const slash = left.match(/^\/([a-z]*)$/i);
+  completionRequest++;
+  if (slash) {
+    completionRange = {start:0,end:cursor};
+    return renderCompletions(slashCommands.filter(([name]) => name.startsWith(slash[1].toLowerCase())).map(([name,description]) => ({label:'/'+name,description,command:name,disabled:name==='plan' && !(state.collaborationModes || []).includes('plan')})),'slash');
+  }
+  const mention = left.match(/(?:^|\s)@([^\s@]*)$/);
+  if (mention) { completionRange = {start:cursor-mention[1].length-1,end:cursor}; completionKind = 'mention'; closeCompletions(); emit('mentionQuery',{query:mention[1],requestId:completionRequest}); return; }
+  closeCompletions();
+}
+function selectCompletion(index) {
+  const item = completionOptions[index]; if (!item || item.disabled || !completionRange) return;
+  const replacement = completionKind === 'slash' ? item.label+' ' : '@'+item.label+' ';
+  $('input').setRangeText(replacement,completionRange.start,completionRange.end,'end');
+  if (completionKind === 'mention') emit('attachMention',{id:item.id});
+  closeCompletions(); resize(); save(); $('input').focus();
+}
+$('input').addEventListener('input',updateCompletions);
+$('input').setAttribute('aria-controls','completions'); $('input').setAttribute('aria-autocomplete','list');
+$('input').addEventListener('keydown', event => {
+  if ($('completions').hidden || event.isComposing) return;
+  if (['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(event.key)) { event.preventDefault(); event.stopImmediatePropagation(); }
+  if (event.key==='Escape') { closeCompletions(); return; }
+  if (event.key==='Enter'||event.key==='Tab') return selectCompletion(completionCursor);
+  if (event.key==='ArrowDown'||event.key==='ArrowUp') {
+    const available = completionOptions.map((o,i) => o.disabled ? -1 : i).filter(i => i>=0); if (!available.length) return;
+    const current=available.indexOf(completionCursor); completionCursor=available[(current+(event.key==='ArrowDown'?1:-1)+available.length)%available.length]; highlightCompletion();
+  }
+},true);
+$('collaboration-button').addEventListener('click', () => emit('setCollaborationMode',{mode:state.collaborationMode==='plan'?'default':'plan'}));
+$('recovery-restore').addEventListener('click', () => emit('restoreQueue')); $('recovery-discard').addEventListener('click', () => emit('discardRecovery'));
 function age(timestamp) { const seconds = Math.max(0, Date.now() / 1000 - Number(timestamp)); if (!Number.isFinite(seconds)) return ''; if (seconds < 3600) return `${Math.max(1, Math.floor(seconds / 60))}m`; if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`; if (seconds < 604800) return `${Math.floor(seconds / 86400)}d`; return `${Math.floor(seconds / 604800)}w`; }
 function chatRow(chat, project = false) {
   const row = document.createElement('div'); row.className = 'chat-entry';
@@ -349,21 +399,22 @@ function renderMessages(next) {
     let group = turnNodes.get(id);
     if (!group) { const row = document.createElement('section'); row.className = 'conversation-turn'; row.dataset.turnId = id; group = { row }; turnNodes.set(id, group); }
     const working = !!(next.busy || next.externalActive) && (next.activeTurn ? id === next.activeTurn : id === [...groups.keys()].at(-1));
-    const hasAnswer = entries.some(item => item.type === 'agentMessage' && item.phase !== 'commentary');
+    const hasAnswer = entries.some(item => item.type === 'plan' || item.type === 'agentMessage' && item.phase !== 'commentary');
     const latestProgress = working && !hasAnswer ? entries.filter(item => item.type === 'agentMessage' && item.phase === 'commentary').at(-1) : null;
     const before = [], work = [], answers = [];
     for (const item of entries) {
-      const tool = !['userMessage', 'agentMessage'].includes(item.type);
+      const tool = !['userMessage', 'agentMessage', 'plan'].includes(item.type);
       let node = messageNodes.get(item.id);
       if (!node) {
         const row = document.createElement(tool ? 'details' : 'article'); row.className = tool ? 'tool-row' : `message ${item.type}`;
         const label = tool ? document.createElement('summary') : null, text = document.createElement(tool ? 'pre' : 'div'); text.className = tool ? '' : 'markdown';
+        if (item.type === 'plan') { const heading = document.createElement('strong'); heading.className = 'proposed-plan-heading'; heading.textContent = 'Proposed plan'; row.append(heading); }
         if (label) row.append(label); row.append(text); node = { row, label, text }; messageNodes.set(item.id, node);
-        if (item.type === 'agentMessage') { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); row.append(actions); }
+        if (['agentMessage','plan'].includes(item.type)) { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); if (item.type === 'plan') actions.append(button('Implement plan', () => emit('implementPlan',{itemId:item.id,model:$('model').value,effort:$('effort').value,mode:$('permissions').value}),'implement-plan')); row.append(actions); }
       }
       if (item.type === 'userMessage') mountHistoryImages(node, item);
       if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'} · ${item.status || ''}`;
-      if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (item.type === 'agentMessage') markdown(node.text, item.text); else node.text.textContent = item.text; }
+      if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (['agentMessage','plan'].includes(item.type)) markdown(node.text, item.text); else node.text.textContent = item.text; }
       const commentary = item.type === 'agentMessage' && item.phase === 'commentary';
       node.row.classList.toggle('commentary', commentary);
       if (item.type === 'userMessage') before.push(node.row);
@@ -395,6 +446,7 @@ function render(next) {
   const previousId = state.thread?.id; state = next;
   if (next.thread && ((!wantHome && previousId !== next.thread.id) || openingId === next.thread.id)) { screen = 'chat'; openingId = null; notice(''); }
   if (next.thread == null && previousId != null && !wantHome) screen = 'chat';
+  $('collaboration-button').textContent = next.collaborationMode === 'plan' ? 'Plan' : 'Code'; $('collaboration-button').classList.toggle('plan-active',next.collaborationMode==='plan'); $('collaboration-button').disabled = !!next.busy || !!next.queue?.length || !(next.collaborationModes || []).includes('plan');
   $('account-email').textContent = next.account?.email || (next.account ? 'Signed in to Codex' : 'Not signed in');
   $('account-workspace').textContent = next.account?.workspaceName || ({ edu: 'ChatGPT Education (Edu)', plus: 'ChatGPT Plus', pro: 'ChatGPT Pro' })[next.account?.plan] || next.account?.plan || '';
   $('account-action').dataset.settings = next.account ? 'logout' : 'login'; $('account-action-label').textContent = next.account ? 'Log out' : 'Sign in with ChatGPT';
@@ -428,11 +480,13 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'dictationTranscript' && typeof data.text === 'string') { $('input').value += ($('input').value && !/\s$/.test($('input').value) ? ' ' : '') + data.text; resize(); save(); $('input').focus(); }
   if (data.type === 'toolbar') toolbarAction(data.action);
   if (data.type === 'state') render(data.state);
+  if (data.type === 'mentionResults' && data.requestId === completionRequest) renderCompletions(data.items || [],'mention');
+  if (data.type === 'recovery') { $('recovery').hidden = !data.count; $('recovery-label').textContent = `${data.count || 0} queued messages can be recovered. Restored messages stay paused.`; }
   if (data.type === 'historyImage') receiveHistoryImage(data);
   if (data.type === 'error') { sending = false; openingId = null; $('send').disabled = screen === 'chat' && !!state.externalActive; notice(data.message, true); }
   if (data.type === 'notice') notice(data.message);
   if (data.type === 'home') { wantHome = true; setScreen('home'); }
-  if (data.type === 'sent') { sending = false; if ($('input').value === pendingText) $('input').value = ''; pendingText = ''; if (data.queued) notice('Follow-up queued.'); else setScreen('chat'); resize(); save(); $('send').disabled = screen === 'chat' && !!state.externalActive; }
+  if (data.type === 'sent') { sending = false; if ($('input').value === pendingText) $('input').value = ''; pendingText = ''; if (data.queued) notice('Follow-up queued.'); else if (!data.localCommand) setScreen('chat'); closeCompletions(); resize(); save(); $('send').disabled = screen === 'chat' && !!state.externalActive; }
   if (data.type === 'attachments') renderAttachments(data.items || []);
 });
 resize(); emit('ready');

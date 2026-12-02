@@ -248,3 +248,21 @@ test('desktop image envelope displays only the actual user request while ordinar
  assert.equal(item.text,'Compare these screens'); assert.equal(item.images.length,1);
  const ordinary='# Files mentioned by the user:\nPlease explain this heading';assert.equal(visibleItem({id:'x',type:'userMessage',content:[{type:'text',text:ordinary}]}).text,ordinary);
 });
+
+test('advertised native Plan mode is explicit on turns and switching back clears it without changing permissions', async () => {
+ const h=harness();const request=h.rpc.request;h.rpc.request=(method,p)=>method==='collaborationMode/list'?Promise.resolve({data:[{mode:'plan'},{mode:'default'}]}):request(method,p);
+ await h.service.refresh();h.service.selectCollaborationMode('plan');assert.equal(h.service.snapshot().collaborationMode,'plan');assert.ok(!h.calls.some(c=>c.method==='turn/start'));
+ await h.service.send({text:'Plan only',model:'model',effort:'low',mode:'read-only'});
+ let turn=h.calls.find(c=>c.method==='turn/start').params;assert.equal(turn.collaborationMode.mode,'plan');assert.deepEqual(turn.sandboxPolicy,{type:'readOnly'});
+ h.service.busy=false;h.service.activeTurn=null;h.service.selectCollaborationMode('default');await h.service.send({text:'Code',model:'model'});
+ turn=h.calls.filter(c=>c.method==='turn/start').at(-1).params;assert.equal(turn.collaborationMode.mode,'default');h.service.dispose();
+ const unsupported=harness();await unsupported.service.refresh();assert.throws(()=>unsupported.service.selectCollaborationMode('plan'),/does not advertise/);unsupported.service.dispose();
+});
+
+test('MCP elicitation is cancelled for foreign or no-longer-owned turns and compaction requires idle trusted ownership', async () => {
+ let prompts=0;const h=harness({elicit:async()=>{prompts++;return {action:'accept',content:{value:'chosen'}};}});await h.service.refresh();await h.service.send({text:'Work',model:'model'});
+ await h.service.serverRequest({id:4,method:'mcpServer/elicitation/request',params:{threadId:'foreign',turnId:'turn'}});assert.equal(prompts,0);assert.equal(h.responses.at(-1)[1].action,'cancel');
+ await h.service.serverRequest({id:5,method:'mcpServer/elicitation/request',params:{threadId:'chat',turnId:'turn'}});assert.equal(prompts,1);assert.equal(h.responses.at(-1)[1].content.value,'chosen');
+ h.service.options.elicit=async()=>{h.service.busy=false;return {action:'accept',content:{value:'stale'}};};await h.service.serverRequest({id:6,method:'mcpServer/elicitation/request',params:{threadId:'chat',turnId:'turn'}});assert.equal(h.responses.at(-1)[1].action,'cancel');
+ h.service.activeTurn=null;await h.service.compact();assert.ok(h.calls.some(c=>c.method==='thread/compact/start'));h.service.externalActive=true;await assert.rejects(h.service.compact(),/idle trusted/);h.service.dispose();
+});

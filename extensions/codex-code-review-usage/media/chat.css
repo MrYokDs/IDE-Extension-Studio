@@ -211,3 +211,17 @@ body.vscode-light .change-file pre { background: #fafafa; }
 #image-state { color: #aaa; }
 #image-retry { border: 1px solid #444; }
 @media (max-width: 420px) { .history-image { width: 105px; height: 90px; } .image-toolbar { flex-wrap: wrap; } #image-caption { flex-basis: 100%; } }
+
+#collaboration-button { margin-left: auto; border: 1px solid #555; border-radius: 14px; font: 11px/1.4 Arial, sans-serif; padding: 3px 10px; }
+#collaboration-button.plan-active { color: #81c8fb; border-color: #397095; background: #173449; }
+#completions { position: absolute; bottom: calc(100% + 8px); left: 4px; right: 4px; max-height: 275px; overflow: auto; border: 1px solid var(--vscode-panel-border,#444); border-radius: 14px; background: var(--vscode-editorWidget-background,#252525); padding: 6px; box-shadow: 0 8px 24px #0005; z-index: 30; font: 12px/1.5 Arial,sans-serif; }
+#completions button { display: flex; width: 100%; flex-direction: column; text-align: left; padding: 6px 9px; }
+#completions button[aria-selected=true] { background: var(--vscode-list-hoverBackground,#333); }
+#completions span { color: var(--vscode-descriptionForeground,#aaa); font-size: 11px; }
+#recovery { border: 1px solid var(--vscode-panel-border,#444); border-radius: 12px; padding: 10px; font: 12px/1.5 Arial,sans-serif; }
+#recovery span { display: block; } #recovery button { margin: 5px 4px 0 0; border: 1px solid #555; }
+
+.message.plan { border: 1px solid var(--vscode-panel-border,#444); border-radius: 15px; padding: 16px; background: var(--vscode-editorWidget-background,#222); }
+.proposed-plan-heading { display: block; margin-bottom: 12px; color: var(--vscode-descriptionForeground,#aaa); font-size: 12px; }
+.message.plan .message-actions { opacity: 1; height: auto; justify-content: space-between; }
+.implement-plan { border: 1px solid #397095; border-radius: 15px; color: #8cd0ff; padding: 5px 12px; }

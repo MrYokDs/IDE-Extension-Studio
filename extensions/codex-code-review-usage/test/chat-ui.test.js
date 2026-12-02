@@ -223,3 +223,23 @@ test('missing historical images remain explicit placeholders and never load exte
  h.dispatch({...request,type:'historyImage',data:'https://tracking.invalid/image.png'});assert.equal(h.window.document.querySelector('.history-image img').hasAttribute('src'),false);
  }finally{h.close();}
 });
+
+test('composer command and mention suggestions use keyboard selection without silently starting a turn', () => {
+ const h=harness();try{
+ h.render({collaborationModes:['default','plan'],collaborationMode:'default'});h.$('input').value='/pl';h.$('input').setSelectionRange(3,3);h.$('input').dispatchEvent(new h.window.Event('input'));
+ assert.equal(h.$('completions').hidden,false);assert.match(h.$('completions').textContent,/plan/);
+ h.$('input').dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(h.$('input').value,'/plan ');assert.ok(!h.posted.some(m=>m.type==='send'));
+ h.$('input').value='Inspect @app';h.$('input').setSelectionRange(12,12);h.$('input').dispatchEvent(new h.window.Event('input'));
+ const request=h.posted.at(-1);assert.equal(request.type,'mentionQuery');assert.equal(request.query,'app');
+ h.dispatch({type:'mentionResults',requestId:request.requestId,items:[{id:'candidate',label:'src/app.js'}]});h.$('completions').querySelector('button').click();assert.equal(h.posted.at(-1).type,'attachMention');assert.equal(h.posted.at(-1).id,'candidate');assert.equal(h.$('input').value,'Inspect @src/app.js ');
+ h.$('collaboration-button').click();assert.equal(h.posted.at(-1).mode,'plan');h.render({collaborationMode:'plan'});assert.equal(h.$('collaboration-button').textContent,'Plan');
+ h.dispatch({type:'recovery',count:2});assert.equal(h.$('recovery').hidden,false);h.$('recovery-restore').click();assert.equal(h.posted.at(-1).type,'restoreQueue');
+ }finally{h.close();}
+});
+
+test('native proposed plans render as visible Markdown cards with an explicit implementation action', () => {
+ const h=harness();try{h.render({thread:{id:'one'},items:[{id:'progress',type:'agentMessage',phase:'commentary',text:'Planning',turnId:'t'},{id:'plan',type:'plan',text:'## Plan\n\n1. Inspect\n2. Test',turnId:'t'}]});
+ const card=h.window.document.querySelector('.message.plan');assert.ok(card);assert.equal(card.parentElement.className,'conversation-turn');assert.equal(card.querySelectorAll('ol li').length,2);assert.match(card.textContent,/Proposed plan/);
+ card.querySelector('.implement-plan').click();assert.equal(h.posted.at(-1).type,'implementPlan');assert.equal(h.posted.at(-1).itemId,'plan');assert.equal(h.window.document.querySelector('.activity').open,false);
+ }finally{h.close();}
+});

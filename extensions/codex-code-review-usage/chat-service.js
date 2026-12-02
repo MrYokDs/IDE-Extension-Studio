@@ -54,7 +54,7 @@ class ChatService extends EventEmitter {
   }
   async call(method, params) { return (await this.connect()).request(method, params); }
   selectModel(id) { const model = this.models.find(model => model.id === id || model.model === id); if (model) this.emit('modelSelected', model.name); }
-  snapshot() { return { account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
   async historyImage(threadId, itemId, index) {
     if (!this.options.trusted?.() || !this.thread || threadId !== this.thread.id || typeof itemId !== 'string' || !Number.isInteger(index) || index < 0) throw Error('Image request is not valid for the current trusted chat.');
     const source = this.items.find(item => item.id === itemId && item.type === 'userMessage')?.images?.[index];
@@ -67,6 +67,9 @@ class ChatService extends EventEmitter {
     this.account = account.account ? { type: account.account.type, plan: account.account.planType || '', email: typeof account.account.email === 'string' ? account.account.email.slice(0, 254) : '', workspaceName: typeof account.account.workspaceName === 'string' ? account.account.workspaceName.slice(0, 200) : '' } : null;
     const models = await this.call('model/list', { limit: 100, includeHidden: false });
     this.models = (models.data || []).map(m => ({ id: m.id, model: m.model || m.id, name: m.displayName || m.model || m.id, isDefault: !!m.isDefault, efforts: (m.supportedReasoningEfforts || []).map(e => e.reasoningEffort), defaultEffort: m.defaultReasoningEffort }));
+    try { const result = await this.call('collaborationMode/list'); this.collaborationModes = [...new Set(['default', ...(result.data || []).map(m => m.mode).filter(mode => ['default','plan'].includes(mode))])]; }
+    catch { this.collaborationModes = ['default']; }
+    if (!this.collaborationModes.includes(this.collaborationMode)) this.collaborationMode = 'default';
     await this.refreshThreads();
   }
   async refreshThreads() {
@@ -197,6 +200,17 @@ class ChatService extends EventEmitter {
     if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups before signing out.');
     await this.call('account/logout'); this.permissionGrants?.clear(); this.account = null; this.models = []; this.groups = []; this.threads.clear(); await this.newChat();
   }
+  selectCollaborationMode(mode) {
+    if (this.busy || this.queue.length) throw Error('Stop the current task and clear queued follow-ups before changing collaboration mode.');
+    if (!(this.collaborationModes || ['default']).includes(mode)) throw Error('This runtime does not advertise that collaboration mode.');
+    this.collaborationMode = mode; this.emit('update');
+  }
+  async compact() {
+    if (!this.thread || this.busy || this.queue.length || this.externalActive || !this.options.trusted?.()) throw Error('Open an idle trusted chat before compacting.');
+    const threadId = this.thread.id; this.busy = true; this.emit('update');
+    try { await this.call('thread/compact/start', { threadId }); this.emit('notice', 'Compaction requested from the runtime. Completion is reported in chat activity.'); }
+    finally { if (!this.activeTurn && !this.compacting) this.busy = false; this.emit('update'); }
+  }
   async permissionPolicy(mode, cwd) {
     const config = mode === 'custom' ? (await this.call('config/read', { cwd, includeLayers: false })).config : null;
     const policy = buildPermissionPolicy(mode, this.options.workspaceFolders?.() || [], config);
@@ -213,7 +227,7 @@ class ChatService extends EventEmitter {
     if (!cwd) throw Error('Open a workspace folder first.');
     await this.permissionPolicy(mode, cwd); this.emit('permissionMode', mode);
   }
-  async send({ text = '', model, effort, mode = 'workspace-write', context = '', images = [] }) {
+  async send({ text = '', model, effort, mode = 'workspace-write', context = '', images = [], collaboration = this.collaborationMode || 'default' }) {
     if (this.busy) throw Error('Wait for the current task or stop it first.');
     if (!this.options.trusted?.()) throw Error('Trust this workspace before running Codex.');
     if (this.externalActive) throw Error('This chat is active in another app. Stop it there, then refresh this chat to continue here.');
@@ -225,6 +239,7 @@ class ChatService extends EventEmitter {
     const selected = this.models.find(m => m.model === model || m.id === model) || this.models.find(m => m.isDefault) || this.models[0];
     if (!selected) throw Error('Refresh the model list before sending.');
     this.selectModel(selected.id);
+    if (!['default','plan'].includes(collaboration) || collaboration === 'plan' && !(this.collaborationModes || []).includes('plan')) throw Error('The selected collaboration mode is unavailable. Refresh the runtime capabilities.');
     const reviewInstructions = this.options.reviewInstructions?.();
     this.busy = true; this.sendingTurn = true; this.stopRequested = false; this.emit('update');
     try {
@@ -239,7 +254,7 @@ class ChatService extends EventEmitter {
       this.threads.set(this.thread.id, { id: this.thread.id, name: this.thread.name, cwd, updatedAt: Date.now() / 1000, projectId: project?.id });
       const input = [{ type: 'text', text: (text.trim() || 'Please inspect the attached image.') + (context ? `\n\nIDE context supplied by the user:\n${context.slice(0, 60000)}` : '') }, ...images.map(url => ({ type: 'image', url }))];
       this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: text.trim(), ...(images.length ? { images: messageImages(images.map(url => ({ type: 'image', url }))) } : {}) });
-      const turn = await this.call('turn/start', { ...(['fast', 'default'].includes(this.options.chatPreferences?.().speed) ? { serviceTierForTurn: this.options.chatPreferences().speed } : {}), threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), ...permissions.turn });
+      const turn = await this.call('turn/start', { ...(['fast', 'default'].includes(this.options.chatPreferences?.().speed) ? { serviceTierForTurn: this.options.chatPreferences().speed } : {}), threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), ...permissions.turn, ...((this.collaborationModes || []).includes('plan') ? { collaborationMode: { mode: collaboration, settings: { model: selected.model, reasoning_effort: selected.efforts.includes(effort) ? effort : null, developer_instructions: null } } } : {}) });
       if (this.busy) this.activeTurn = turn.turn?.id || this.activeTurn;
       if (this.stopRequested && this.activeTurn) await this.stop();
       this.emit('update');
@@ -260,6 +275,10 @@ class ChatService extends EventEmitter {
       this.permissionGrants?.clear(); this.queuePaused = true; this.emit('notice', 'Codex sign-in changed. Refresh account status before continuing; queued follow-ups are paused.'); this.emit('update'); return;
     }
     if (!this.thread || p.threadId !== this.thread.id) return;
+    if (method === 'item/started' && p.item?.type === 'contextCompaction') { this.compacting = true; this.busy = true; }
+    if (method === 'thread/compacted' || method === 'item/completed' && p.item?.type === 'contextCompaction') {
+      this.compacting = false; this.contextUsage = null; if (!this.activeTurn) this.busy = false; this.emit('notice', 'The runtime completed context compaction.');
+    }
     if (method === 'turn/started') {
       this.activeTurn = p.turn?.id; this.busy = true; this.liveTurn = p.turn;
       const pending = [...this.items].reverse().find(item => item.type === 'userMessage' && !item.turnId);
@@ -276,7 +295,7 @@ class ChatService extends EventEmitter {
     }
     if (['item/agentMessage/delta', 'item/commandExecution/outputDelta', 'item/reasoning/summaryTextDelta', 'item/plan/delta'].includes(method)) {
       let item = this.items.find(x => x.id === p.itemId);
-      if (!item) { item = { id: p.itemId, type: method.includes('commandExecution') ? 'commandExecution' : method.includes('reasoning') ? 'reasoning' : 'agentMessage', text: '', ...turnPresentation({ ...(this.liveTurn?.id === p.turnId ? this.liveTurn : {}), id: p.turnId }) }; this.items.push(item); }
+      if (!item) { item = { id: p.itemId, type: method.includes('commandExecution') ? 'commandExecution' : method.includes('reasoning') ? 'reasoning' : method === 'item/plan/delta' ? 'plan' : 'agentMessage', text: '', ...turnPresentation({ ...(this.liveTurn?.id === p.turnId ? this.liveTurn : {}), id: p.turnId }) }; this.items.push(item); }
       item.text = (item.text + (p.delta || '')).slice(-500000);
     }
     if (method === 'thread/tokenUsage/updated' && p.tokenUsage) { const used = p.tokenUsage.last?.totalTokens, limit = p.tokenUsage.modelContextWindow; if (Number.isFinite(used) && Number.isFinite(limit) && limit > 0) this.contextUsage = { used, limit }; }
@@ -295,6 +314,11 @@ class ChatService extends EventEmitter {
         for (const key of ['fileSystem', 'network']) if (p.permissions?.[key] != null) permissions[key] = p.permissions[key];
         const accepted = this.thread?.id === p.threadId && this.busy && (!this.activeTurn || p.turnId === this.activeTurn) && JSON.stringify(permissions).length <= 12000 && await this.options.approvePermissions?.(permissions, p);
         rpc.respond(request.id, { permissions: accepted === true ? permissions : {}, scope: 'turn' });
+      } else if (request.method === 'mcpServer/elicitation/request') {
+        const owned = this.thread?.id === p.threadId && this.busy && (!p.turnId || !this.activeTurn || p.turnId === this.activeTurn);
+        const result = owned ? await this.options.elicit?.(p) : null;
+        const stillOwned = this.thread?.id === p.threadId && this.busy && (!p.turnId || !this.activeTurn || p.turnId === this.activeTurn);
+        rpc.respond(request.id, stillOwned && result && ['accept','decline','cancel'].includes(result.action) ? result : { action: 'cancel' });
       } else if (request.method === 'item/tool/requestUserInput' && this.thread && p.threadId === this.thread.id) {
         rpc.respond(request.id, { answers: await this.options.ask?.(p.questions || []) || {} });
       } else {

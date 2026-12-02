@@ -1,4 +1,4 @@
-# Codex replacement acceptance — 0.7.13 preview
+# Codex replacement acceptance — 0.8.0 preview
 
 The requested target remains full replacement of the official IDE extension. This preview does **not** satisfy 100% functional or pixel parity. Keep the official coding extension available until the workflows you need pass acceptance. It is no longer a manifest dependency or an execution/UI routing target.
 
@@ -19,7 +19,7 @@ The requested target remains full replacement of the official IDE extension. Thi
 | New chat, rename, archive, search | Implemented | UI/routing tests; destructive real-account changes deliberately not used for QA |
 | Model and reasoning selection | Implemented | Native catalog + Usage label sync; shared quota does not imply per-model measurement |
 | Image/text attachments, paste, IDE context | Implemented with limits; history thumbnails and keyboard/zoom viewer added | Real historical local-image loading verified; fileId/remote-only restoration and actual image-inference acceptance pending |
-| Follow-up queue / steering | Ordered in-memory queue and owned active-turn steering | Stop/error pause/resume tests; queue does not survive host reload |
+| Follow-up queue / steering | Ordered queue, owned active-turn steering and opt-in text recovery | SecretStorage recovery is paused/account-workspace-bound; image/large queues remain in memory |
 | Command/file approvals | Explicit turn-scoped native prompts | Protocol tests; real execution approval acceptance pending |
 | Additional permissions | Bounded turn-scoped grants | No session-wide or full MCP elicitation parity |
 | Account/settings menu and window | Account popup and nine-section settings editor, with runtime config/instructions, usage and management inventories | Reference-style layout; full localization, dictionary, installation and all official controls are not complete |
@@ -28,11 +28,11 @@ The requested target remains full replacement of the official IDE extension. Thi
 | Immutable Code Review | Existing before/publish batch workflow | Actual agent-edit end-to-end automatic review still requires acceptance |
 | Voice conversation / live transcript | Not implemented | Dictation is not realtime voice |
 | Cloud tasks, remote hosts, WSL | Not implemented | Separate host/session/workspace management and acceptance required |
-| Advanced mentions, slash commands, plan controls | `/review` implemented with inline/separate-thread delivery; other command completion and plan controls incomplete | Plain text mentioning `@` is not a completion implementation |
+| Advanced mentions, slash commands, plan controls | Slash command completion, workspace file mentions, native Code/Plan and proposed-plan implementation added; advanced symbols/skills/apps completion incomplete | Plain text mentioning `@` is not a completion implementation |
 | Plugins/skills/apps and full MCP settings | MCP/hooks/local-plugin inventories in settings; config may be opened | Installation, remote catalog, complete management and elicitation remain required |
 | Full Markdown/artifacts/actions | Partial | Safe Markdown and copy supported; richer artifacts and all original message actions are incomplete |
 
-Automated validation: 110/110 tests pass in 0.7.13. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
+Automated validation: 118/118 tests pass in 0.8.0. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
 
 ## Dictation behavior and data handling
 
@@ -78,3 +78,14 @@ Full access and legacy config-based Custom are now selectable. Both require a na
 - Added typed unavailable states for fileId/remote-only images. Those sources, cloud/WSL/remote hosts, realtime voice, full plugin/MCP installation/elicitation, advanced mentions/slash/plan controls, cross-client active-turn reconnection, persistent queues and full message/artifact actions remain incomplete. Local history-image success is not complete official-extension parity.
 - Refresh History also rereads an open idle chat. UI/unit tests cover stale cross-chat replies, gallery navigation/zoom/close, error placeholders, bounded files and snapshot privacy. Native UI image-gallery visual acceptance and physical-microphone/image-inference acceptance remain pending.
 - Review batch history-images-0713-20261202. Graphify scope: maintained extension source/tools; native schema and sanitized read-only loader probes are separate evidence, not a new REA audit.
+
+## Core replacement workflow (0.8.0, 2026-12-02)
+- Native schema inspection: CollaborationMode/ModeKind/Settings, ThreadCompactStartParams and McpServerElicitationRequestParams/Response. Source Graphify scope remains maintained extension code/tools. No new shipped-artifact REA claim.
+- Real runtime advertised plan/default. Two tiny ephemeral read-only Plan turns completed without command/file/MCP tools; the second check explicitly verified a non-empty native plan item. The first diagnostic looked only for an agentMessage marker (absent), exposing why plan output needed a separate visible card. Ephemeral title persistence was skipped; no global config changed. These checks consumed two short inferences and do not validate unrestricted execution or the UI Implement plan action.
+- Added typed Code/Plan selection, explicit collaborationMode overrides on turns (including default to clear previous Plan), native compact requests, seven discoverable slash commands, workspace-only @ file attachment completion and native proposed-plan cards with user-triggered implementation. Suggestions never invoke inference or read file contents.
+- Added common MCP scalar form collection with validation/recipient/final confirmation and before/after ownership checks. Unknown/credential/URL/device/nested requests remain cancelled; standalone startup elicitation and complete MCP management remain gaps.
+- Added workspace/account-bound SecretStorage recovery of bounded text queues. Restored queues are paused and never automatically sent. Image/large queues remain in memory; recovery relies on account email/native storage and is not an exactly-once guarantee.
+- Tests cover mode clearing without sandbox escalation, foreign/stopped MCP rejection, workspace context boundaries, primitive forms, opt-in recovery and composer keyboard selection/proposed-plan visibility. Native UI forms, OS SecretStorage persistence, full slash/mention interaction and Implement plan execution remain pending acceptance.
+- Complete official parity remains incomplete; keep the fallback installed until the required workflows pass. The implementation does not depend on its executable, UI, commands or extension manifest.
+- Current acceptance target: Windows local, chosen by the user. Native Code smoke with a denied approval left the disposable file unchanged; a second smoke allowed only the exact fixture file-change path and successfully changed +1 to +2. A separate host Node assertion passed. This verifies real editing via our native service without the official coding extension; the model did not run the host assertion and these checks do not validate the native approval UI or Auto Review editor opening.
+- Real IDE UI inspection was attempted at the user's request. The Windows helper reported the selected IDE window minimized; invoking the existing app and refreshing/retrying still reported minimized. No slash/mention/Code-Plan UI interactions are marked passed. User restoration of the window is pending. A separate mocked webview-host test verified slash routing without inference; it is not native UI evidence.

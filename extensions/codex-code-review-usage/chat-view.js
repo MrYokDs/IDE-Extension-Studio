@@ -6,6 +6,9 @@ const { ChatService } = require('./chat-service');
 const { Dictation } = require('./dictation');
 const { Settings } = require('./settings');
 const { imageData } = require('./chat-images');
+const { ContextPicker } = require('./chat-context');
+const { elicit } = require('./chat-elicitation');
+const { QueueRecovery } = require('./chat-recovery');
 function imageAttachment(data, label = 'Image') {
   return { id: randomBytes(8).toString('hex'), kind: 'image', label: String(label).slice(0, 200), data: imageData(data) };
 }
@@ -16,7 +19,8 @@ async function readLimitedFile(filename, maximum) {
 }
 function installCodexChat(vscode, context, options = {}) {
   let view, timer, disposed = false, attachments = [], ready = false;
-  const pendingActions = []; let settings;
+  const pendingActions = []; let settings; let recoveryRecord = null, recoveryKey;
+  const contextPicker = new ContextPicker(vscode);
   const folders = () => (vscode.workspace.workspaceFolders || []).map(f => f.uri.fsPath);
   const service = options.service || new ChatService({
     confirmPermissionMode: async policy => await vscode.window.showWarningMessage(policy.mode === 'full-access' ? 'Enable Full access for Codex?' : 'Use permissions from config.toml?', { modal: true, detail: policy.summary + '\n\nThis applies to later tasks in this workspace for this IDE session. It does not bypass operating-system or organization restrictions.' }, 'Use this mode') === 'Use this mode',
@@ -30,8 +34,10 @@ function installCodexChat(vscode, context, options = {}) {
       return `For each requested code/file change, preserve an immutable before/after review batch for the IDE. Before editing any file, run node ${JSON.stringify(helper)} begin . UNIQUE_BATCH_ID "Review title" RELATIVE_FILE_PATH... from the workspace root. Include every intended added, modified or deleted text file, at most 200 per batch. Use distinct IDs. After edits and validation, run node ${JSON.stringify(helper)} publish . UNIQUE_BATCH_ID. Never invent before snapshots after editing or modify published snapshots. The IDE opens surviving files in pinned, filename-only single-column diff tabs. Do not add Accept/Reject, CodeLens or hunk controls. If Node or the helper is unavailable, explain that review snapshots could not be captured; do not pretend auto-review succeeded.`;
     },
     openLogin: url => vscode.env.openExternal(vscode.Uri.parse(url)),
+    elicit: params => elicit(vscode, params),
     approve: async (method, params) => {
-      const details = method.includes('commandExecution') ? [params.command, params.cwd, params.reason].filter(Boolean).join('\n') : (params.reason || 'Allow the file changes requested by Codex?');
+      const changes = service.items.find(item => item.id === params.itemId)?.changes || [];
+      const details = method.includes('commandExecution') ? [params.command, params.cwd, params.reason].filter(Boolean).join('\n') : [params.reason || 'Allow the file changes requested by Codex?', ...changes.map(change => change.path)].join('\n');
       const result = await vscode.window.showWarningMessage(`Codex requests ${method.includes('commandExecution') ? 'command execution' : 'file changes'}`, { modal: true, detail: String(details).slice(0, 12000) }, 'Allow once', 'Deny');
       return result === 'Allow once' ? 'accept' : 'decline';
     },
@@ -62,7 +68,8 @@ function installCodexChat(vscode, context, options = {}) {
     if (images.length > 4 || images.reduce((n, a) => n + a.data.length, 0) > 20 * 1024 * 1024) throw Error('Attach up to four images, 15 MB total.');
     attachments.push(attachment); postAttachments();
   };
-  const update = () => { if (timer) return; timer = setTimeout(() => { timer = null; post({ type: 'state', state: service.snapshot() }); }, 60); };
+  const recovery = new QueueRecovery(context.secrets, folders);
+  const update = () => { if (recoveryKey && recovery.key(service) === recoveryKey && !recoveryRecord) recovery.save(service).catch(() => post({type:'notice',message:'Queue recovery could not be saved; keep this window open.'})); if (timer) return; timer = setTimeout(() => { timer = null; post({ type: 'state', state: service.snapshot() }); }, 60); };
   service.on('update', update);
   service.on('permissionMode', mode => post({ type: 'permissionMode', mode }));
   service.on('notice', message => post({ type: 'notice', message }));
@@ -71,6 +78,13 @@ function installCodexChat(vscode, context, options = {}) {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace to connect Codex Chat.');
     await service.refresh();
     if (service.thread && !service.busy && !service.queue?.length) await service.openThread(service.thread.id);
+    const key = recovery.key(service);
+    if (key !== recoveryKey) {
+      recoveryKey = key;
+      try { recoveryRecord = await recovery.load(service); }
+      catch { recoveryRecord = null; post({type:'notice',message:'Queue recovery storage is unavailable. Chat still works; keep pending follow-ups in this window.'}); }
+      post({type:'recovery',count:recoveryRecord?.queue.length || 0});
+    }
     update();
   };
   const addContext = async () => {
@@ -134,16 +148,46 @@ function installCodexChat(vscode, context, options = {}) {
             case 'older': await service.older(); break;
             case 'open': if (typeof message.id === 'string') await service.openThread(message.id); break;
             case 'threadMenu': if (typeof message.id === 'string') await threadMenu(message.id); break;
+            case 'mentionQuery': {
+              const items = await contextPicker.query(message.query);
+              post({type:'mentionResults',requestId:message.requestId,items}); break;
+            }
+            case 'attachMention': addAttachment(await contextPicker.select(message.id)); break;
+            case 'implementPlan': {
+              if (!service.items.some(i=>i.id===message.itemId && i.type==='plan' && i.text?.trim()) || service.externalActive) throw Error('Choose a current proposed plan in an idle chat.');
+              service.selectCollaborationMode('default');
+              await service.send({text:'Implement the proposed plan.',model:message.model,effort:message.effort,mode:message.mode,collaboration:'default'}); break;
+            }
+            case 'setCollaborationMode': service.selectCollaborationMode(message.mode); break;
+            case 'restoreQueue': {
+              await recovery.restore(service,recoveryRecord); recoveryRecord=null;
+              await recovery.save(service); post({type:'recovery',count:0}); break;
+            }
+            case 'discardRecovery': await recovery.discard(service); recoveryRecord=null; post({type:'recovery',count:0}); break;
             case 'selectPermissionMode': await service.selectPermissionMode(message.mode); break;
             case 'selectModel': if (typeof message.model === 'string') service.selectModel(message.model); break;
             case 'removeQueued': service.removeQueued(message.id); break;
             case 'resumeQueue': await service.resumeQueue(); break;
             case 'send': {
+              const match = typeof message.text === 'string' && message.text.trim().match(/^\/(plan|code|compact|review|new|settings|help)(?:\s+([\s\S]*))?$/);
+              if (match) {
+                const command=match[1], argument=match[2]?.trim() || '';
+                if(argument && !['plan','code'].includes(command)) throw Error('This slash command does not accept arguments.');
+                if (command==='plan' || command==='code') { service.selectCollaborationMode(command==='plan'?'plan':'default'); message.collaboration=service.collaborationMode; if(argument)message.text=argument; }
+                if (!argument || !['plan','code'].includes(command)) {
+                  if (command==='compact') await service.compact();
+                  else if(command==='review') { if(argument)throw Error('Use /review without arguments to review uncommitted changes.'); await service.review(); }
+                  else if(command==='new') await service.newChat();
+                  else if(command==='settings') settings.open();
+                  else if(command==='help') post({type:'notice',message:'/plan [prompt], /code [prompt], /review, /compact, /new, /settings. Use @ to select workspace file context. Plan mode does not change sandbox permissions.'});
+                  post({type:'sent',localCommand:true}); break;
+                }
+              }
               const selected = [...attachments];
               let ideContext = selected.filter(a => a.kind === 'text').map(a => `${a.label}\n${a.text}`).join('\n\n').slice(0, 60000);
               const editor = vscode.window.activeTextEditor;
               if (message.context === true && editor?.document.uri.scheme === 'file' && !editor.selection.isEmpty) ideContext += `\n${vscode.workspace.asRelativePath(editor.document.uri)}\n${editor.document.getText(editor.selection).slice(0, 30000)}`;
-              const input = { text: message.text, model: message.model, effort: message.effort, mode: message.mode, context: ideContext, images: selected.filter(a => a.kind === 'image').map(a => a.data) };
+              const input = { text: message.text, model: message.model, effort: message.effort, mode: message.mode, collaboration: service.collaborationMode || 'default', context: ideContext, images: selected.filter(a => a.kind === 'image').map(a => a.data) };
               if (message.newThread === true && !service.busy) await service.newChat();
               const queued = service.busy;
               if (queued && message.followUp === 'steer') await service.steer(input); else if (queued) service.enqueue(input); else if (input.text.trim() === '/review') await service.review(); else await service.send(input);

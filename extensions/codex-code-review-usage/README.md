@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.7.13 — independent chat preview
+# Codex Code Review & Usage 0.8.0 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -143,7 +143,7 @@ Speed and memory controls write the runtime-selected user config through version
 
 Usage reads the same backend adapters as the existing dashboard. MCP, hooks and local plugin inventory use native read-only RPCs; plugin installation and complete catalog management are not implemented. App language and voice-dictionary controls are explicitly unavailable until their complete client contracts are implemented. The window approximates the supplied reference; it does not claim 100% functional or pixel parity.
 
-### Full access and Custom permissions (0.7.13 preview)
+### Full access and Custom permissions (0.8.0 preview)
 Full access uses `danger-full-access` / `dangerFullAccess` and approval policy `never`, within the runtime's OS and organization constraints. Custom reads the effective `config/read` result for the chat working directory before each turn, including sandbox mode, approval policy/reviewer and workspace write roots/network/temp exclusions. It does not edit config.toml. Thread resume and turn start receive matching explicit policies, so changing from a previous mode does not leave its overrides in place.
 
 Selecting either mode requires a native scope confirmation. Accepted scope is remembered only for this IDE session and workspace; changed Custom configuration requires fresh confirmation. Saved UI selection cannot bypass the check at send time. Stop the active task and clear its queue before changing modes. Existing Ask for approval, Approve for me and legacy read-only modes retain their behavior.
@@ -162,17 +162,26 @@ extends = ":read-only"
 
 The runtime must support named permissions. Unsupported built-ins, inheritance cycles and invalid rules are rejected by the native runtime; the extension never retries with broader permissions. It does not rewrite your configuration.
 
-### Named profile live validation (0.7.13)
+### Named profile live validation (0.8.0)
 Native `config/read` returns null optional profile fields. Before passing profile definitions as native config overrides, the adapter removes null object fields because TOML does not support null. Explicit false values and empty arrays remain intact; null array entries are rejected. A real read-only named-profile thread/turn completed a one-message marker smoke with no tools. The ephemeral smoke skips title persistence and uses a test callback for scope confirmation: it does not prove the native confirmation dialog was accepted through the UI. No global config was changed.
 
-### Conversation presentation (0.7.13)
+### Conversation presentation (0.8.0)
 Native turn IDs, assistant phases and recorded durations now drive transcript grouping. Completed progress narration and tools are under one work disclosure per turn; final/partial answers and unknown legacy phases remain visible. Only standalone browser-complete transport lines are hidden, preserving fenced examples. File-change items produce per-turn read-only cards with unique file paths, recorded added/removed counts and expandable diffs. No Undo action is added. Missing durations are not invented. The renderer supports safe Markdown tables and preserves DOM nodes, disclosure state and pagination scroll behavior.
 
 Neutral sans-serif transcript typography, compact spacing, right-aligned request bubbles and bottom external-owner notice follow the supplied screenshots. When an external turn is active, the composer is hidden until retry confirms availability. This is a visual adaptation, not a claim of complete or pixel-exact official parity. History is a snapshot at read time; a running turn in another client is not fully subscribed/reconnected yet.
 
-### Uploaded images in history (0.7.13)
+### Uploaded images in history (0.8.0)
 User attachments are preserved as native image descriptors rather than replaced by text markers. Local PNG/JPEG/GIF/WebP attachments and validated data images can display as lazy thumbnails; click to open a gallery with previous/next, Fit/zoom, keyboard arrows, Escape and focus restoration. Image-only prompts and images just sent/steered use the same path.
 
 The webview requests a current-thread item ID and image index. Only the host resolves native attachment sources; raw paths, file IDs, data URLs and remote URLs are excluded from normal snapshots. Local reads are bounded to 5 MB, reject network paths/symlink files and verify raster signatures. The gallery cache is bounded to 32 MiB of encoded image data per view; offscreen thumbnails load on intersection. No remote image URLs are automatically fetched, no personal image bytes are saved to this repository, and image viewing does not send a model turn.
 
 If a referenced local file was removed, moved, is unsupported, or the chat is opened on another computer, the UI shows an explicit unavailable state with retry. Runtime fileId-only and remote-only images are not resolved yet; they are not treated as working previews. Local paths may point to mutable originals, so previews are not an archival guarantee. Up to 16 image descriptors are projected per message. Refresh History now also rereads the currently open idle chat rather than refreshing only the catalog.
+
+### Core workflow additions (0.8.0 preview)
+- Type `/` for keyboard-selectable commands: `/plan [prompt]`, `/code [prompt]`, `/review`, `/compact`, `/new`, `/settings`, `/help`. Completion selection inserts a command; it does not silently start inference. Executing review/compaction or sending a prompt can use account quota.
+- Code/Plan is separate from sandbox/approval permissions. Plan is offered only when collaborationMode/list advertises it. Native proposed plans render as Markdown cards; Implement plan deliberately starts a Code turn using the current permissions. Plan is not a security sandbox. Unsupported runtime modes fail rather than silently reverting.
+- Type `@` for up to 40 workspace-file suggestions (from at most 5,000 names). Selecting one reads a bounded UTF-8 file and adds an explicit context chip. No file contents are read for suggestions. Generated/sensitive locations are excluded; selections resolving outside workspace roots are rejected. Remote filesystem mentions and advanced symbols/skills/apps completion remain incomplete.
+- Basic turn-owned MCP form elicitations support scalar text/number/boolean/enum fields with validation, recipient disclosure and final Send confirmation. Requests for nested schemas, credentials, URL/device verification or unsupported formats are cancelled. Values are never auto-submitted, and ownership is rechecked after dialogs. This is not full MCP installation/authentication parity.
+- Text-only follow-up queues can recover through IDE SecretStorage, scoped by workspace and displayed account identity. On startup a recovery banner offers Restore paused queue or Discard. Restore opens the original known chat and leaves the queue paused; Resume is a separate explicit action and permissions are checked again. Records expire after seven days. Image queues and payloads above 256 KB stay in memory only, with a notice. Recovery is best effort, not exactly-once delivery, and requires a native account email and SecretStorage.
+
+No runtime lookup, command routing or manifest dependency uses the official openai.chatgpt coding extension. A separately installed Codex desktop/CLI runtime remains necessary; Codex Audio remains an optional dictation companion. Full replacement acceptance is still incomplete: cloud/remote/WSL hosts, realtime voice, full plugin/app/MCP management, richer message/artifact actions and exact UI parity remain gaps. Do not treat the preview as a verified 100% substitute.
