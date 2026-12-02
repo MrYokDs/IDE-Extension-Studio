@@ -32,6 +32,9 @@ test('RPC handles split UTF-8, server requests and rejects outstanding calls on 
   const owned = rpc.request('thread/resume');
   child.stdout.emit('data', Buffer.from(JSON.stringify({ id: written.at(-1).id, error: { code: -32000, message: 'This chat is open in another app; secret-detail-must-not-leak' } }) + '\n'));
   await assert.rejects(owned, error => error.kind === 'externalOwner' && !error.message.includes('secret-detail'));
+  const writer = rpc.request('thread/resume');
+  child.stdout.emit('data', Buffer.from(JSON.stringify({ id: written.at(-1).id, error: { code: -32600, message: 'thread private-id already has an active writer' } }) + '\n'));
+  await assert.rejects(writer, error => error.kind === 'externalOwner' && !error.message.includes('private-id'));
   child.stdout.emit('data', Buffer.from('{"id":900,"method":"unsupported","params":{}}\n'));
   assert.equal(written.at(-1).error.code, -32601);
   const waiting = rpc.request('thread/read'); rpc.close(); await assert.rejects(waiting, /closed/); assert.equal(rpc.pending.size, 0);
@@ -265,4 +268,11 @@ test('MCP elicitation is cancelled for foreign or no-longer-owned turns and comp
  await h.service.serverRequest({id:5,method:'mcpServer/elicitation/request',params:{threadId:'chat',turnId:'turn'}});assert.equal(prompts,1);assert.equal(h.responses.at(-1)[1].content.value,'chosen');
  h.service.options.elicit=async()=>{h.service.busy=false;return {action:'accept',content:{value:'stale'}};};await h.service.serverRequest({id:6,method:'mcpServer/elicitation/request',params:{threadId:'chat',turnId:'turn'}});assert.equal(h.responses.at(-1)[1].action,'cancel');
  h.service.activeTurn=null;await h.service.compact();assert.ok(h.calls.some(c=>c.method==='thread/compact/start'));h.service.externalActive=true;await assert.rejects(h.service.compact(),/idle trusted/);h.service.dispose();
+});
+
+test('idle metadata cannot hide an external writer and unknown availability blocks editing without inventing an owner', async()=>{
+ let calls=0,status='external';const h=harness({probeOwnership:async()=>{calls++;return status;}});await h.service.refresh();await h.service.openThread('chat');assert.equal(h.service.externalActive,true);await assert.rejects(h.service.send({text:'No',model:'model'}),/blocked/);
+ status='unavailable';await h.service.openThread('chat');assert.equal(h.service.externalActive,false);assert.equal(h.service.availabilityUnknown,true);await assert.rejects(h.service.send({text:'No',model:'model'}),/blocked/);
+ status='available';await h.service.openThread('chat');assert.equal(h.service.availabilityUnknown,false);assert.equal(h.service.externalActive,false);
+ h.service.writerThreads=new Set(['chat']);await h.service.openThread('chat');assert.equal(calls,3);h.service.dispose();
 });

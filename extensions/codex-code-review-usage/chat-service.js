@@ -44,6 +44,7 @@ class ChatService extends EventEmitter {
     if (this.connecting) return this.connecting;
     if (this.rpc && !this.rpc.closed) return this.rpc;
     this.connecting = (async () => {
+      this.writerThreads?.clear();
       const rpc = this.rpc = this.options.rpcFactory ? this.options.rpcFactory() : new CodexRPC(resolveRuntime({ executable: this.options.executable?.() }));
       rpc.on('notification', message => this.notification(message));
       rpc.on('request', request => this.serverRequest(request));
@@ -54,7 +55,7 @@ class ChatService extends EventEmitter {
   }
   async call(method, params) { return (await this.connect()).request(method, params); }
   selectModel(id) { const model = this.models.find(model => model.id === id || model.model === id); if (model) this.emit('modelSelected', model.name); }
-  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, availabilityUnknown: !!this.availabilityUnknown, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
   async historyImage(threadId, itemId, index) {
     if (!this.options.trusted?.() || !this.thread || threadId !== this.thread.id || typeof itemId !== 'string' || !Number.isInteger(index) || index < 0) throw Error('Image request is not valid for the current trusted chat.');
     const source = this.items.find(item => item.id === itemId && item.type === 'userMessage')?.images?.[index];
@@ -111,9 +112,13 @@ class ChatService extends EventEmitter {
     const navigation = ++this.navigation;
     const result = await this.call('thread/read', { threadId: id, includeTurns: false });
     const history = await this.call('thread/turns/list', { threadId: id, limit: 10, sortDirection: 'desc', itemsView: 'full' });
+    let availability = this.writerThreads?.has(id) && !this.rpc?.closed ? 'available' : null;
+    if (!availability && this.options.probeOwnership) {
+      try { availability = await this.options.probeOwnership(id); } catch { availability = 'unavailable'; }
+    }
     if (navigation !== this.navigation) return;
     if (this.thread?.id !== result.thread.id) this.contextUsage = null;
-    this.thread = result.thread; this.externalActive = result.thread.status?.type === 'active'; this.historyCursor = history.nextCursor;
+    this.thread = result.thread; this.externalActive = availability === 'external' || availability !== 'available' && result.thread.status?.type === 'active'; this.availabilityUnknown = availability === 'unavailable'; this.historyCursor = history.nextCursor;
     this.items = historyItems(history.data); this.emit('update');
   }
   async older() {
@@ -126,7 +131,7 @@ class ChatService extends EventEmitter {
     this.items.unshift(...historyItems(result.data).filter(item => !known.has(item.id)));
     this.emit('update');
   }
-  async newChat() { if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups first.'); this.navigation++; this.externalActive = false; this.queuePaused = false; this.thread = null; this.contextUsage = null; this.historyCursor = null; this.items = []; this.emit('update'); }
+  async newChat() { if (this.busy || this.queue.length) throw Error('Stop the task and clear queued follow-ups first.'); this.navigation++; this.externalActive = false; this.availabilityUnknown = false; this.queuePaused = false; this.thread = null; this.contextUsage = null; this.historyCursor = null; this.items = []; this.emit('update'); }
   async rename(id, name) {
     if (!this.threads.has(id) || typeof name !== 'string' || !name.trim() || name.length > 200) throw Error('Choose a listed chat and a name under 200 characters.');
     await this.call('thread/name/set', { threadId: id, name: name.trim() });
@@ -137,7 +142,7 @@ class ChatService extends EventEmitter {
     await this.call('thread/archive', { threadId: id }); if (this.thread?.id === id) await this.newChat(); await this.refreshThreads();
   }
   enqueue(input) {
-    if (!this.thread || this.externalActive) throw Error('Open a chat before queuing a follow-up.');
+    if (!this.thread || this.externalActive || this.availabilityUnknown) throw Error('Open a chat before queuing a follow-up.');
     if (this.queue.length >= 8) throw Error('The follow-up queue is full (8 messages).');
     this.validateInput(input);
     const payloadSize = value => (value.images || []).reduce((n, image) => n + image.length, 0);
@@ -161,7 +166,7 @@ class ChatService extends EventEmitter {
     if (!Array.isArray(images) || images.length > 4 || images.some(image => typeof image !== 'string' || !/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 8 * 1024 * 1024) || images.reduce((n, s) => n + s.length, 0) > 20 * 1024 * 1024) throw Error('Attach up to four PNG/JPEG/GIF/WebP images, 15 MB total.');
   }
   async steer(input) {
-    if (!this.busy || !this.thread || !this.activeTurn || this.externalActive || !this.options.trusted?.()) throw Error('No owned active turn to steer.');
+    if (!this.busy || !this.thread || !this.activeTurn || this.externalActive || this.availabilityUnknown || !this.options.trusted?.()) throw Error('No owned active turn to steer.');
     this.validateInput(input);
     const same = (a, b) => process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
     if (!(this.options.workspaceFolders?.() || []).some(folder => same(folder, this.thread.cwd))) throw Error('Open the active chat working folder before steering.');
@@ -170,7 +175,7 @@ class ChatService extends EventEmitter {
     this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: input.text, ...(input.images?.length ? { images: messageImages(input.images.map(url => ({ type: 'image', url }))) } : {}) }); this.emit('update');
   }
   async review() {
-    if (this.busy || this.sendingTurn || this.queue.length || this.externalActive || !this.options.trusted?.()) throw Error('Stop the current task and clear the queue before reviewing.');
+    if (this.busy || this.sendingTurn || this.queue.length || this.externalActive || this.availabilityUnknown || !this.options.trusted?.()) throw Error('Stop the current task and clear the queue before reviewing.');
     const folders = this.options.workspaceFolders?.() || [], cwd = folders[0];
     if (!cwd) throw Error('Open a workspace folder before reviewing.');
     const detached = this.options.chatPreferences?.().reviewDelivery === 'detached';
@@ -180,6 +185,7 @@ class ChatService extends EventEmitter {
       if (!this.thread || detached || !folders.some(folder => same(folder, this.thread.cwd))) {
         const result = await this.call('thread/start', { cwd, sandbox: 'read-only', approvalPolicy: 'on-request' });
         this.thread = { ...result.thread, name: 'Code review' }; this.items = []; this.contextUsage = null; this.navigation++;
+        (this.writerThreads ||= new Set()).add(this.thread.id);
         this.threads.set(this.thread.id, { id: this.thread.id, name: this.thread.name, cwd, updatedAt: Date.now() / 1000 });
       }
       if (this.stopRequested) throw Error('Review cancelled before generation started.');
@@ -206,7 +212,7 @@ class ChatService extends EventEmitter {
     this.collaborationMode = mode; this.emit('update');
   }
   async compact() {
-    if (!this.thread || this.busy || this.queue.length || this.externalActive || !this.options.trusted?.()) throw Error('Open an idle trusted chat before compacting.');
+    if (!this.thread || this.busy || this.queue.length || this.externalActive || this.availabilityUnknown || !this.options.trusted?.()) throw Error('Open an idle trusted chat before compacting.');
     const threadId = this.thread.id; this.busy = true; this.emit('update');
     try { await this.call('thread/compact/start', { threadId }); this.emit('notice', 'Compaction requested from the runtime. Completion is reported in chat activity.'); }
     finally { if (!this.activeTurn && !this.compacting) this.busy = false; this.emit('update'); }
@@ -230,7 +236,7 @@ class ChatService extends EventEmitter {
   async send({ text = '', model, effort, mode = 'workspace-write', context = '', images = [], collaboration = this.collaborationMode || 'default' }) {
     if (this.busy) throw Error('Wait for the current task or stop it first.');
     if (!this.options.trusted?.()) throw Error('Trust this workspace before running Codex.');
-    if (this.externalActive) throw Error('This chat is active in another app. Stop it there, then refresh this chat to continue here.');
+    if (this.externalActive || this.availabilityUnknown) throw Error('Chat editing is blocked. Close it in the other app if needed, then retry availability.');
     this.validateInput({ text, images });
     const folders = this.options.workspaceFolders?.() || [];
     const cwd = this.thread?.cwd || folders[0];
@@ -249,6 +255,7 @@ class ChatService extends EventEmitter {
       const isNew = !this.thread;
       const response = this.thread ? await this.call('thread/resume', { threadId: this.thread.id, ...policy, excludeTurns: true }) : await this.call('thread/start', { ...policy, ...(project ? { projectId: project.id } : {}) });
       this.thread = { ...response.thread, name: response.thread.name || text.slice(0, 70) || 'Image chat' };
+      (this.writerThreads ||= new Set()).add(this.thread.id);
       if (this.stopRequested) throw Error('Task cancelled before generation started.');
       if (isNew) await this.call('thread/name/set', { threadId: this.thread.id, name: this.thread.name });
       this.threads.set(this.thread.id, { id: this.thread.id, name: this.thread.name, cwd, updatedAt: Date.now() / 1000, projectId: project?.id });
@@ -259,7 +266,7 @@ class ChatService extends EventEmitter {
       if (this.stopRequested && this.activeTurn) await this.stop();
       this.emit('update');
     } catch (error) {
-      if (error.kind === 'externalOwner') this.externalActive = true;
+      if (error.kind === 'externalOwner') { this.externalActive = true; this.writerThreads?.delete(this.thread?.id); }
       if (this.activeTurn && this.thread && !this.rpc?.closed) {
         try { await this.rpc.request('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); } catch {}
       }

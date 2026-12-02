@@ -9,6 +9,8 @@ const { imageData } = require('./chat-images');
 const { ContextPicker } = require('./chat-context');
 const { elicit } = require('./chat-elicitation');
 const { QueueRecovery } = require('./chat-recovery');
+const { probeThreadWriter } = require('./chat-ownership');
+const { runtimeForIDE } = require('./runtime');
 function imageAttachment(data, label = 'Image') {
   return { id: randomBytes(8).toString('hex'), kind: 'image', label: String(label).slice(0, 200), data: imageData(data) };
 }
@@ -34,6 +36,7 @@ function installCodexChat(vscode, context, options = {}) {
       return `For each requested code/file change, preserve an immutable before/after review batch for the IDE. Before editing any file, run node ${JSON.stringify(helper)} begin . UNIQUE_BATCH_ID "Review title" RELATIVE_FILE_PATH... from the workspace root. Include every intended added, modified or deleted text file, at most 200 per batch. Use distinct IDs. After edits and validation, run node ${JSON.stringify(helper)} publish . UNIQUE_BATCH_ID. Never invent before snapshots after editing or modify published snapshots. The IDE opens surviving files in pinned, filename-only single-column diff tabs. Do not add Accept/Reject, CodeLens or hunk controls. If Node or the helper is unavailable, explain that review snapshots could not be captured; do not pretend auto-review succeeded.`;
     },
     openLogin: url => vscode.env.openExternal(vscode.Uri.parse(url)),
+    probeOwnership: id => probeThreadWriter(runtimeForIDE(vscode), id),
     elicit: params => elicit(vscode, params),
     approve: async (method, params) => {
       const changes = service.items.find(item => item.id === params.itemId)?.changes || [];

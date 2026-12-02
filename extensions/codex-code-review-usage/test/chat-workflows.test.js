@@ -56,3 +56,11 @@ test('real webview host routes slash commands to native services and never sends
   await receive({type:'send',text:'/new unexpected'});assert.equal(posted.at(-1).type,'error');
  }finally{for(const item of context.subscriptions)item.dispose?.();}
 });
+
+test('writer probe asks only native read-only resume and closes its temporary client for every result',async()=>{
+ const {probeThreadWriter}=require('../chat-ownership');
+ for(const expected of ['available','external','unavailable']){
+  let closed=false;const methods=[];const rpc={start:async()=>{},request:async(method,params)=>{methods.push(method);assert.equal(params.sandbox,'read-only');assert.equal(params.excludeTurns,true);if(expected!=='available'){const error=Error('failure');if(expected==='external')error.kind='externalOwner';throw error;}},close:()=>{closed=true;}};
+  assert.equal(await probeThreadWriter('unused','thread',{rpcFactory:()=>rpc}),expected);assert.equal(closed,true);assert.deepEqual(methods,['thread/resume']);
+ }
+});

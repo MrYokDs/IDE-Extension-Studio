@@ -243,3 +243,17 @@ test('native proposed plans render as visible Markdown cards with an explicit im
  card.querySelector('.implement-plan').click();assert.equal(h.posted.at(-1).type,'implementPlan');assert.equal(h.posted.at(-1).itemId,'plan');assert.equal(h.window.document.querySelector('.activity').open,false);
  }finally{h.close();}
 });
+
+test('request pictures are separate from the text bubble and writer-block states hide and disable composition',()=>{
+ const h=harness();try{
+ h.render({thread:{id:'one',cwd:'F:/project'},items:[{id:'u',type:'userMessage',text:'Compare images',images:[{index:0,available:false}]},{id:'f',type:'fileChange',text:'diff',changes:[{path:'F:\\project\\src\\file.js',diff:'@@ -1 +1 @@\n-old\n+new'}]}],externalActive:true});
+ const article=h.window.document.querySelector('.userMessage');assert.equal(article.querySelector('.message-images').parentElement,article);assert.equal(article.querySelector('.markdown img'),null);
+ assert.equal(h.window.document.querySelector('.change-path').textContent,'src/file.js');assert.equal(h.$('composer').hidden,true);assert.equal(h.$('input').disabled,true);assert.equal(h.$('locked-title').textContent,'This is open in another app');
+ h.$('retry').click();assert.equal(h.posted.at(-1).type,'open');h.render({externalActive:false,availabilityUnknown:true});assert.match(h.$('locked-title').textContent,/could not be verified/);assert.equal(h.$('input').disabled,true);
+ h.render({availabilityUnknown:false});assert.equal(h.$('locked').hidden,true);assert.equal(h.$('input').disabled,false);
+ }finally{h.close();}
+});
+
+test('an idle foreign writer lock does not relabel completed work as running',()=>{
+ const h=harness();try{h.render({thread:{id:'one'},externalActive:true,items:[{id:'tool',type:'commandExecution',text:'Recorded action',turnId:'t',turnStatus:'completed',turnDurationMs:497000},{id:'answer',type:'agentMessage',phase:'final_answer',text:'Finished',turnId:'t',turnStatus:'completed',turnDurationMs:497000}]});assert.equal(h.window.document.querySelector('.activity > summary').textContent,'Worked for 8m 17s');assert.equal(h.$('locked').hidden,false);}finally{h.close();}
+});

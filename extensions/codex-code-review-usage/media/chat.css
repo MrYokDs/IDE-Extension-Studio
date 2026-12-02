@@ -225,3 +225,22 @@ body.vscode-light .change-file pre { background: #fafafa; }
 .proposed-plan-heading { display: block; margin-bottom: 12px; color: var(--vscode-descriptionForeground,#aaa); font-size: 12px; }
 .message.plan .message-actions { opacity: 1; height: auto; justify-content: space-between; }
 .implement-plan { border: 1px solid #397095; border-radius: 15px; color: #8cd0ff; padding: 5px 12px; }
+
+/* Reference image: attachments sit above a separate, content-sized request bubble. */
+body.conversation { padding-left: 8px; padding-right: 8px; }
+#messages { padding-left: 2px; padding-right: 2px; font-family: "Segoe UI", Arial, sans-serif; font-size: 12.5px; line-height: 1.6; color: #ccc; }
+.message.userMessage { background: transparent; padding: 0; max-width: 100%; margin: 20px 0 40px; border-radius: 0; }
+.userMessage > .markdown { width: fit-content; max-width: 70%; margin-left: auto; background: #222; border-radius: 22px; padding: 12px 16px; white-space: pre-wrap; }
+.userMessage > .markdown:empty { display: none; }
+.message-images { margin: 0 0 8px auto; }
+.history-image { width: 80px; height: 80px; border-radius: 12px; }
+.message.agentMessage { position: relative; }
+.agentMessage > .message-actions { position: absolute; right: 0; bottom: -23px; height: 22px; margin: 0; z-index: 1; }
+.agentMessage .markdown > :last-child { margin-bottom: 0; }
+.change-card { margin-top: 14px; }
+.change-card-icon svg { width: 24px; height: 24px; }
+body.vscode-light .userMessage > .markdown { background: #eee; }
+body.vscode-light #messages { color: #333; }
+@media (max-width: 420px) { .userMessage > .markdown { max-width: 88%; } .history-image { width: 72px; height: 72px; } }
+
+.turn-date { text-align: center; color: #999; font: 11px/1.5 "Segoe UI", Arial, sans-serif; margin: 26px 0; }
