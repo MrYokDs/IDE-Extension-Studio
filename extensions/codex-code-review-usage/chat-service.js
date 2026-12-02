@@ -6,6 +6,7 @@ const path = require('node:path');
 const { CodexRPC } = require('./rpc-client');
 const { resolveRuntime } = require('./runtime');
 const { readDesktopProjects, groupProjectThreads } = require('./desktop-projects');
+const { messageImages, readImage } = require('./chat-images');
 function turnPresentation(turn = {}) {
   return { ...(typeof turn.id === 'string' ? { turnId: turn.id } : {}), ...(typeof turn.status === 'string' ? { turnStatus: turn.status } : {}),
     ...(Number.isFinite(turn.durationMs) && turn.durationMs >= 0 ? { turnDurationMs: turn.durationMs } : {}),
@@ -14,7 +15,8 @@ function turnPresentation(turn = {}) {
 function visibleItem(item, turn = {}) {
   if (!item || typeof item.id !== 'string') return null;
   const type = item.type;
-  let text = type === 'userMessage' ? (item.content || []).map(c => c.type === 'text' ? c.text : ['image', 'localImage'].includes(c.type) ? '[Image attachment]' : '').filter(Boolean).join('\n')
+  const images = type === 'userMessage' ? messageImages(item.content) : [];
+  let text = type === 'userMessage' ? (item.content || []).filter(c => c.type === 'text').map(c => c.text).filter(Boolean).join('\n')
     : type === 'agentMessage' || type === 'plan' ? item.text || ''
       : type === 'commandExecution' ? `${item.command || ''}\n${item.aggregatedOutput || ''}`
         : type === 'fileChange' ? (item.changes || []).map(c => `${c.path}\n${c.diff || ''}`).join('\n\n')
@@ -32,7 +34,7 @@ function visibleItem(item, turn = {}) {
     const diff = String(c.diff || '').slice(0, budget); budget -= diff.length;
     return { path: c.path.slice(0, 4000), diff, kind: typeof c.kind?.type === 'string' ? c.kind.type : '' };
   }) : null;
-  return { id: item.id, type, text: String(text).slice(0, 500000), status: item.status || '', ...(item.phase ? { phase: item.phase } : {}), ...turnPresentation(turn), ...(changes ? { changes } : {}) };
+  return { id: item.id, type, text: String(text).slice(0, 500000), status: item.status || '', ...(images.length ? { images } : {}), ...(item.phase ? { phase: item.phase } : {}), ...turnPresentation(turn), ...(changes ? { changes } : {}) };
 }
 const historyItems = turns => [...(turns || [])].reverse().flatMap(turn => (turn.items || []).map(item => visibleItem(item, turn)).filter(Boolean));
 class ChatService extends EventEmitter {
@@ -52,7 +54,13 @@ class ChatService extends EventEmitter {
   }
   async call(method, params) { return (await this.connect()).request(method, params); }
   selectModel(id) { const model = this.models.find(model => model.id === id || model.model === id); if (model) this.emit('modelSelected', model.name); }
-  snapshot() { return { account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items, contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  snapshot() { return { account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  async historyImage(threadId, itemId, index) {
+    if (!this.options.trusted?.() || !this.thread || threadId !== this.thread.id || typeof itemId !== 'string' || !Number.isInteger(index) || index < 0) throw Error('Image request is not valid for the current trusted chat.');
+    const source = this.items.find(item => item.id === itemId && item.type === 'userMessage')?.images?.[index];
+    if (!source) throw Error('This image is no longer in the loaded history.');
+    return readImage(source);
+  }
   async refresh() {
     const account = await this.call('account/read', { refreshToken: false });
     // Project only display fields; never forward access tokens, routing IDs or raw authentication responses.
@@ -156,7 +164,7 @@ class ChatService extends EventEmitter {
     if (!(this.options.workspaceFolders?.() || []).some(folder => same(folder, this.thread.cwd))) throw Error('Open the active chat working folder before steering.');
     const content = [{ type: 'text', text: input.text + (input.context ? '\n\nIDE context supplied by the user:\n' + input.context.slice(0, 60000) : '') }, ...(input.images || []).map(url => ({ type: 'image', url }))];
     await this.call('turn/steer', { threadId: this.thread.id, expectedTurnId: this.activeTurn, input: content });
-    this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: input.text + (input.images?.length ? `\n[${input.images.length} image attachments]` : '') }); this.emit('update');
+    this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: input.text, ...(input.images?.length ? { images: messageImages(input.images.map(url => ({ type: 'image', url }))) } : {}) }); this.emit('update');
   }
   async review() {
     if (this.busy || this.sendingTurn || this.queue.length || this.externalActive || !this.options.trusted?.()) throw Error('Stop the current task and clear the queue before reviewing.');
@@ -230,7 +238,7 @@ class ChatService extends EventEmitter {
       if (isNew) await this.call('thread/name/set', { threadId: this.thread.id, name: this.thread.name });
       this.threads.set(this.thread.id, { id: this.thread.id, name: this.thread.name, cwd, updatedAt: Date.now() / 1000, projectId: project?.id });
       const input = [{ type: 'text', text: (text.trim() || 'Please inspect the attached image.') + (context ? `\n\nIDE context supplied by the user:\n${context.slice(0, 60000)}` : '') }, ...images.map(url => ({ type: 'image', url }))];
-      this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: text.trim() + (images.length ? `\n[${images.length} image attachment${images.length === 1 ? '' : 's'}]` : '') });
+      this.items.push({ id: `local-${randomUUID()}`, type: 'userMessage', text: text.trim(), ...(images.length ? { images: messageImages(images.map(url => ({ type: 'image', url }))) } : {}) });
       const turn = await this.call('turn/start', { ...(['fast', 'default'].includes(this.options.chatPreferences?.().speed) ? { serviceTierForTurn: this.options.chatPreferences().speed } : {}), threadId: this.thread.id, input, cwd, model: selected.model, ...(selected.efforts.includes(effort) ? { effort } : {}), ...permissions.turn });
       if (this.busy) this.activeTurn = turn.turn?.id || this.activeTurn;
       if (this.stopRequested && this.activeTurn) await this.stop();

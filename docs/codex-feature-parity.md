@@ -1,4 +1,4 @@
-# Codex replacement acceptance — 0.7.12 preview
+# Codex replacement acceptance — 0.7.13 preview
 
 The requested target remains full replacement of the official IDE extension. This preview does **not** satisfy 100% functional or pixel parity. Keep the official coding extension available until the workflows you need pass acceptance. It is no longer a manifest dependency or an execution/UI routing target.
 
@@ -18,7 +18,7 @@ The requested target remains full replacement of the official IDE extension. Thi
 | History, streaming, stop, pagination | Independent client | Automated checks and earlier real read/stream smoke; active external-turn reconnection incomplete |
 | New chat, rename, archive, search | Implemented | UI/routing tests; destructive real-account changes deliberately not used for QA |
 | Model and reasoning selection | Implemented | Native catalog + Usage label sync; shared quota does not imply per-model measurement |
-| Image/text attachments, paste, IDE context | Implemented with limits | UI/input tests; actual image-inference acceptance pending |
+| Image/text attachments, paste, IDE context | Implemented with limits; history thumbnails and keyboard/zoom viewer added | Real historical local-image loading verified; fileId/remote-only restoration and actual image-inference acceptance pending |
 | Follow-up queue / steering | Ordered in-memory queue and owned active-turn steering | Stop/error pause/resume tests; queue does not survive host reload |
 | Command/file approvals | Explicit turn-scoped native prompts | Protocol tests; real execution approval acceptance pending |
 | Additional permissions | Bounded turn-scoped grants | No session-wide or full MCP elicitation parity |
@@ -32,7 +32,7 @@ The requested target remains full replacement of the official IDE extension. Thi
 | Plugins/skills/apps and full MCP settings | MCP/hooks/local-plugin inventories in settings; config may be opened | Installation, remote catalog, complete management and elicitation remain required |
 | Full Markdown/artifacts/actions | Partial | Safe Markdown and copy supported; richer artifacts and all original message actions are incomplete |
 
-Automated validation: 106/106 tests pass in 0.7.12. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
+Automated validation: 110/110 tests pass in 0.7.13. Real IDE checks confirmed the popup, filtered keyboard-shortcuts navigation, microphone disclosure/cancel behavior and the General, Configuration, Personalization and Usage settings pages. No physical recording or logout was performed during UI checks.
 
 ## Dictation behavior and data handling
 
@@ -70,3 +70,11 @@ Full access and legacy config-based Custom are now selectable. Both require a na
 - Also normalizes the exact desktop image-request envelope so temporary attachment paths do not fill user bubbles; ordinary user-authored headings are preserved.
 - Read-only inspection of three recent turns in the matching current-project chat confirmed actual commentary/final_answer phases, structured file-change items and completed-turn durations; no message content, file paths or account identifiers were printed or persisted. Externally active incomplete turns keep only the latest progress update outside the work disclosure.
 - Installed the final r3 VSIX and reloaded IDE. Matching-view native screenshot acceptance is pending: the active visible pane after reload was the IDE built-in Agent, not our transcript. Automated DOM assertions and source measurements are not pixel comparison evidence.
+
+## Image-history restoration (0.7.13, 2026-12-02)
+- Read-only native schema inspection and metadata-only inspection of four recent turns in the matching project chat found two localImage inputs. Previous visibleItem projection discarded their source and rendered a text marker.
+- Added host-bound current-thread/item/index image loading, lazy thumbnails and a keyboard-accessible full viewer. Shared MIME/signature validation with new attachments. Normal snapshots contain descriptors, not paths/encoded sources. Files are read only on demand with 5 MB limits; webviews never choose paths or fetch remote images. Gallery encoded cache bounded to 32 MiB. Missing originals remain explicit failures and can be retried.
+- Live loader accepted both referenced historical PNG files (encoded lengths 176658 and 164782) and normal snapshots contained no image sources. No image contents, private paths or account identifiers were printed or persisted; no model inference was performed.
+- Added typed unavailable states for fileId/remote-only images. Those sources, cloud/WSL/remote hosts, realtime voice, full plugin/MCP installation/elicitation, advanced mentions/slash/plan controls, cross-client active-turn reconnection, persistent queues and full message/artifact actions remain incomplete. Local history-image success is not complete official-extension parity.
+- Refresh History also rereads an open idle chat. UI/unit tests cover stale cross-chat replies, gallery navigation/zoom/close, error placeholders, bounded files and snapshot privacy. Native UI image-gallery visual acceptance and physical-microphone/image-inference acceptance remain pending.
+- Review batch history-images-0713-20261202. Graphify scope: maintained extension source/tools; native schema and sanitized read-only loader probes are separate evidence, not a new REA audit.

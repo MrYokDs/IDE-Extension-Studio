@@ -195,3 +195,31 @@ test('unknown phases and fenced control examples remain visible while streaming 
  assert.equal(h.$('composer').hidden,true);assert.equal(h.$('locked').hidden,false);
  }finally{h.close();}
 });
+
+test('history thumbnails load via item IDs, open a zoomable keyboard gallery and ignore stale cross-chat results', () => {
+ const h=harness();try{
+ const images=[{index:0,label:'Image 1',available:true},{index:1,label:'Image 2',available:true}];
+ h.render({thread:{id:'one'},items:[{id:'u',type:'userMessage',text:'Look',images}]});
+ const requests=h.posted.filter(m=>m.type==='loadHistoryImage');assert.equal(requests.length,2);assert.equal(requests[0].itemId,'u');assert.ok(!Object.hasOwn(requests[0],'path'));
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=';
+ for(const request of requests)h.dispatch({...request,type:'historyImage',data:png});
+ const thumbnail=h.window.document.querySelector('.history-image img');assert.equal(thumbnail.hidden,false);assert.equal(thumbnail.src,png);
+ h.window.document.querySelector('.history-image').click();assert.equal(h.$('image-viewer').hidden,false);assert.equal(h.$('image-full').src,png);
+ h.$('image-in').click();assert.equal(h.$('image-fit').textContent,'150%');
+ h.window.document.dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.match(h.$('image-caption').textContent,/2 \/ 2/);
+ h.window.document.dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(h.$('image-viewer').hidden,true);
+ const posted=h.posted.length;h.render({items:[{id:'u',type:'userMessage',text:'Look',images}]});assert.equal(h.posted.length,posted);assert.equal(h.window.document.querySelector('.history-image img'),thumbnail);
+ h.render({thread:{id:'two'},items:[{id:'u',type:'userMessage',text:'Other',images}]});h.dispatch({...requests[0],type:'historyImage',data:png});assert.equal(h.window.document.querySelector('.history-image img').hasAttribute('src'),false);
+ }finally{h.close();}
+});
+
+test('missing historical images remain explicit placeholders and never load external URLs in the webview', () => {
+ const h=harness();try{
+ h.render({thread:{id:'one'},items:[{id:'u',type:'userMessage',text:'Photo',images:[{index:0,label:'Image 1',available:true},{index:1,label:'Image 2',available:false}]}]});
+ const request=h.posted.find(m=>m.type==='loadHistoryImage');assert.ok(request);h.dispatch({...request,type:'historyImage',error:'File not found'});
+ assert.match(h.window.document.querySelector('.history-image').textContent,/unavailable/);
+ assert.equal(h.posted.filter(m=>m.type==='loadHistoryImage').length,1);
+ h.window.document.querySelectorAll('.history-image')[1].click();assert.match(h.$('image-state').textContent,/unavailable/);assert.equal(h.$('image-full').hasAttribute('src'),false);
+ h.dispatch({...request,type:'historyImage',data:'https://tracking.invalid/image.png'});assert.equal(h.window.document.querySelector('.history-image img').hasAttribute('src'),false);
+ }finally{h.close();}
+});

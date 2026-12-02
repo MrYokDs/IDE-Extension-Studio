@@ -5,15 +5,9 @@ const path = require('node:path');
 const { ChatService } = require('./chat-service');
 const { Dictation } = require('./dictation');
 const { Settings } = require('./settings');
+const { imageData } = require('./chat-images');
 function imageAttachment(data, label = 'Image') {
-  if (typeof data !== 'string' || data.length > 8 * 1024 * 1024) throw Error('Images must be 5 MB or smaller.');
-  const match = data.match(/^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+=*)$/);
-  if (!match) throw Error('Use a PNG, JPEG, GIF or WebP image.');
-  const bytes = Buffer.from(match[2], 'base64');
-  if (bytes.length > 5 * 1024 * 1024) throw Error('Images must be 5 MB or smaller.');
-  const actual = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'png' : bytes[0] === 255 && bytes[1] === 216 ? 'jpeg' : /^GIF8[79]a/.test(bytes.toString('ascii', 0, 6)) ? 'gif' : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : null;
-  if (actual !== match[1]) throw Error('The file content does not match its image type.');
-  return { id: randomBytes(8).toString('hex'), kind: 'image', label: String(label).slice(0, 200), data };
+  return { id: randomBytes(8).toString('hex'), kind: 'image', label: String(label).slice(0, 200), data: imageData(data) };
 }
 async function readLimitedFile(filename, maximum) {
   const chunks = []; let length = 0;
@@ -73,7 +67,12 @@ function installCodexChat(vscode, context, options = {}) {
   service.on('permissionMode', mode => post({ type: 'permissionMode', mode }));
   service.on('notice', message => post({ type: 'notice', message }));
   service.on('login', async result => { post({ type: result.success ? 'notice' : 'error', message: result.success ? 'Signed in.' : 'Sign-in was not completed.' }); if (result.success) { try { await service.refresh(); } catch (e) { post({ type: 'error', message: e.message }); } } });
-  const refresh = async () => { if (!vscode.workspace.isTrusted) throw Error('Trust the workspace to connect Codex Chat.'); await service.refresh(); update(); };
+  const refresh = async () => {
+    if (!vscode.workspace.isTrusted) throw Error('Trust the workspace to connect Codex Chat.');
+    await service.refresh();
+    if (service.thread && !service.busy && !service.queue?.length) await service.openThread(service.thread.id);
+    update();
+  };
   const addContext = async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.uri.scheme !== 'file') throw Error('Select an open file first.');
@@ -155,6 +154,14 @@ function installCodexChat(vscode, context, options = {}) {
             case 'attach': await addContext(); break;
             case 'attachFiles': await attachFiles(false); break;
             case 'attachImages': await attachFiles(true); break;
+            case 'loadHistoryImage': {
+              if (typeof message.requestId !== 'string' || message.requestId.length > 80) break;
+              try {
+                const data = await service.historyImage(message.threadId, message.itemId, message.index);
+                if (service.thread?.id === message.threadId) post({ type: 'historyImage', threadId: message.threadId, itemId: message.itemId, index: message.index, requestId: message.requestId, data });
+              } catch { post({ type: 'historyImage', threadId: message.threadId, itemId: message.itemId, index: message.index, requestId: message.requestId, error: 'Original image unavailable on this computer, unsupported, or larger than 5 MB.' }); }
+              break;
+            }
             case 'pasteImage': addAttachment(imageAttachment(message.data, message.name)); break;
             case 'detach': attachments = typeof message.id === 'string' ? attachments.filter(a => a.id !== message.id) : []; postAttachments(); break;
             case 'copy': if (typeof message.text === 'string' && message.text.length <= 500000) await vscode.env.clipboard.writeText(message.text); break;

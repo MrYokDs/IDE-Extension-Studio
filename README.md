@@ -4,7 +4,7 @@ Home of **Codex Code Review & Usage**, a VS Code-compatible extension developed 
 
 ## Features
 
-- **0.7.12 preview:** independently authored Codex Chat sidebar with desktop project groups, recents, paged history, model selection, streaming, stop, IDE context and explicit approvals. Full parity with every official-extension feature is still in progress; see the extension README before replacing an existing setup.
+- **0.7.13 preview:** independently authored Codex Chat sidebar with desktop project groups, recents, paged history, model selection, streaming, stop, IDE context and explicit approvals. Full parity with every official-extension feature is still in progress; see the extension README before replacing an existing setup.
 - Microphone dictation through the separate Codex Audio companion, with transcription inserted as a draft; account/settings popup and keyboard/workspace shortcuts. See [replacement acceptance](docs/codex-feature-parity.md) for remaining gaps.
 - Read-only code review using recorded change batches: pinned filename-only tabs, first file selected, single-column diffs.
 - Codex five-hour and weekly quotas, monthly credit usage when available, and model catalog display.
@@ -23,7 +23,7 @@ Development requirements: Node.js 26+ and Python 3. Run `npm ci` to install the 
 ```sh
 npm ci
 npm test
-python extensions/codex-code-review-usage/package_vsix.py releases/code-review-usage-0.7.12-preview.vsix
+python extensions/codex-code-review-usage/package_vsix.py releases/code-review-usage-0.7.13-preview.vsix
 ```
 
 Install the generated VSIX using **Extensions: Install from VSIX** and reload the IDE. The packager requires a new output filename for each build.

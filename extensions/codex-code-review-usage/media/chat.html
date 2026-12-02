@@ -63,5 +63,9 @@
     <select hidden id="model" aria-label="Model"></select><select hidden id="effort" aria-label="Reasoning effort"></select><button id="model-done" hidden>Done</button>
   </div>
 </section>
+<section id="image-viewer" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
+  <div class="image-toolbar"><span id="image-caption"></span><button id="image-prev" aria-label="Previous image">←</button><button id="image-next" aria-label="Next image">→</button><button id="image-out" aria-label="Zoom out">−</button><button id="image-fit">Fit</button><button id="image-in" aria-label="Zoom in">+</button><button id="image-close" aria-label="Close image viewer">×</button></div>
+  <div id="image-stage"><img id="image-full" alt="Uploaded image" hidden><div id="image-state" role="status"></div><button id="image-retry" hidden>Retry loading image</button></div>
+</section>
 <script nonce="{{nonce}}" src="{{script}}"></script>
 </body></html>

@@ -233,11 +233,105 @@ function changeCard(group, items) {
   }
   group.card?.replaceWith(card); group.card = card; group.filesKey = key; return card;
 }
+const historyImages = new Map(); let imageSequence = 0, imageMemory = 0, gallery = null, galleryFocus;
+const imageKey = (itemId, index) => `${state.thread?.id || ''}:${itemId}:${index}`;
+const imageObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+  for (const item of entries) if (item.isIntersecting) { const entry = historyImages.get(item.target.dataset.imageKey); if (entry) requestHistoryImage(entry); imageObserver.unobserve(item.target); }
+}, { root: $('messages'), rootMargin: '160px' }) : null;
+function requestHistoryImage(entry, retry = false) {
+  if (entry.data || entry.pending || !entry.available || (entry.error && !retry)) return;
+  entry.pending = `image-${++imageSequence}`; entry.error = ''; entry.status.textContent = 'Loading image…';
+  emit('loadHistoryImage', { threadId: state.thread.id, itemId: entry.itemId, index: entry.index, requestId: entry.pending });
+}
+function releaseHistoryImages() {
+  imageObserver?.disconnect(); historyImages.clear(); imageMemory = 0; closeImageViewer();
+}
+function removeNodeImages(node) {
+  for (const key of node.imageKeys || []) {
+    const entry = historyImages.get(key);
+    if (entry) { imageMemory -= entry.data?.length || 0; imageObserver?.unobserve(entry.button); historyImages.delete(key); }
+    if (gallery?.keys.includes(key)) closeImageViewer();
+  }
+}
+function mountHistoryImages(node, item) {
+  const key = JSON.stringify(item.images || []);
+  if (node.imagesKey === key) return;
+  node.imagesKey = key;
+  removeNodeImages(node);
+  node.imageKeys = []; node.imageGrid?.remove();
+  if (!item.images?.length) return;
+  const grid = document.createElement('div'); grid.className = 'message-images'; node.imageGrid = grid; node.row.prepend(grid);
+  for (const descriptor of item.images) {
+    const id = imageKey(item.id, descriptor.index), image = document.createElement('img'), status = document.createElement('span');
+    image.alt = descriptor.label || 'Uploaded image'; image.decoding = 'async'; image.hidden = true;
+    const target = button('', () => openImageViewer(node.imageKeys, id), 'history-image'); target.setAttribute('aria-label', `Open ${image.alt}`); target.dataset.imageKey = id;
+    status.textContent = descriptor.available === false ? 'Image unavailable from this runtime' : 'Load image'; target.append(image, status); grid.append(target);
+    const entry = { key: id, itemId: item.id, index: descriptor.index, available: descriptor.available !== false, button: target, image, status, label: image.alt };
+    image.addEventListener('error', () => {
+      imageMemory -= entry.data?.length || 0; entry.data = null; entry.error = 'Image could not be decoded';
+      image.removeAttribute('src'); image.hidden = true; status.hidden = false; status.textContent = entry.error; updateImageViewer();
+    });
+    historyImages.set(id, entry); node.imageKeys.push(id);
+    if (imageObserver) imageObserver.observe(target); else requestHistoryImage(entry);
+  }
+}
+function openImageViewer(keys, id) {
+  if (!gallery) galleryFocus = document.activeElement;
+  gallery = { keys: [...keys], index: Math.max(0, keys.indexOf(id)), zoom: 1 };
+  $('image-viewer').hidden = false; $('image-close').focus(); const entry = historyImages.get(id); if (entry) requestHistoryImage(entry, true); updateImageViewer();
+}
+function closeImageViewer() {
+  gallery = null; $('image-viewer').hidden = true; $('image-full').removeAttribute('src');
+  if (galleryFocus?.isConnected) galleryFocus.focus(); galleryFocus = null;
+}
+function updateImageViewer() {
+  if (!gallery) return;
+  const entry = historyImages.get(gallery.keys[gallery.index]);
+  $('image-caption').textContent = `${entry?.label || 'Image'} · ${gallery.index + 1} / ${gallery.keys.length}`;
+  $('image-prev').disabled = gallery.index === 0; $('image-next').disabled = gallery.index >= gallery.keys.length - 1;
+  $('image-full').hidden = !entry?.data; $('image-state').hidden = !!entry?.data;
+  $('image-state').textContent = entry?.error || (entry?.available === false ? 'Original image unavailable from this runtime.' : 'Loading image…');
+  $('image-retry').hidden = !entry?.error || entry.available === false;
+  if (entry?.data) { $('image-full').src = entry.data; $('image-full').alt = entry.label; } else $('image-full').removeAttribute('src');
+  $('image-fit').textContent = gallery.zoom === 1 ? 'Fit' : `${Math.round(gallery.zoom * 100)}%`;
+  $('image-stage').classList.toggle('zoomed', gallery.zoom > 1); $('image-full').style.width = gallery.zoom > 1 ? `${gallery.zoom * 100}%` : '';
+}
+function stepImage(delta) {
+  if (!gallery) return;
+  gallery.index = Math.max(0, Math.min(gallery.keys.length - 1, gallery.index + delta)); gallery.zoom = 1;
+  const entry = historyImages.get(gallery.keys[gallery.index]); if (entry) requestHistoryImage(entry); updateImageViewer();
+}
+function zoomImage(delta) { if (gallery) { gallery.zoom = Math.max(1, Math.min(4, gallery.zoom + delta)); updateImageViewer(); } }
+$('image-close').addEventListener('click', closeImageViewer); $('image-prev').addEventListener('click', () => stepImage(-1)); $('image-next').addEventListener('click', () => stepImage(1));
+$('image-in').addEventListener('click', () => zoomImage(.5)); $('image-out').addEventListener('click', () => zoomImage(-.5)); $('image-fit').addEventListener('click', () => { if (gallery) { gallery.zoom = 1; updateImageViewer(); } });
+$('image-retry').addEventListener('click', () => { const entry = gallery && historyImages.get(gallery.keys[gallery.index]); if (entry) requestHistoryImage(entry, true); updateImageViewer(); });
+document.addEventListener('keydown', event => {
+  if (!gallery) return;
+  if (['Escape','ArrowLeft','ArrowRight','+','-','0','Tab'].includes(event.key)) { event.preventDefault(); event.stopPropagation(); }
+  if (event.key === 'Escape') closeImageViewer();
+  if (event.key === 'ArrowLeft') stepImage(-1); if (event.key === 'ArrowRight') stepImage(1);
+  if (event.key === '+') zoomImage(.5); if (event.key === '-') zoomImage(-.5); if (event.key === '0') { gallery.zoom = 1; updateImageViewer(); }
+  if (event.key === 'Tab') { const buttons = [...$('image-viewer').querySelectorAll('button')].filter(b => !b.disabled && !b.hidden); const index = buttons.indexOf(document.activeElement); buttons[(index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus(); }
+});
+function receiveHistoryImage(data) {
+  if (data.threadId !== state.thread?.id) return;
+  const entry = historyImages.get(imageKey(data.itemId, data.index));
+  if (!entry || !entry.pending || entry.pending !== data.requestId) return;
+  entry.pending = null;
+  if (typeof data.data === 'string' && data.data.length <= 8 * 1024 * 1024 && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(data.data)) {
+    const pinned = gallery && gallery.keys[gallery.index];
+    for (const candidate of historyImages.values()) if (imageMemory + data.data.length > 32 * 1024 * 1024 && candidate.data && candidate !== entry && candidate.key !== pinned) {
+      imageMemory -= candidate.data.length; candidate.data = null; candidate.image.removeAttribute('src'); candidate.image.hidden = true; candidate.status.hidden = false; candidate.status.textContent = 'Click to reload image';
+    }
+    imageMemory += data.data.length; entry.data = data.data; entry.image.src = data.data; entry.image.hidden = false; entry.status.hidden = true;
+  } else { entry.error = 'Original image unavailable on this computer, unsupported, or larger than 5 MB.'; entry.status.textContent = entry.error; }
+  updateImageViewer();
+}
 function renderMessages(next) {
   const messages = $('messages'), switched = conversationKey !== next.thread?.id;
   const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
   const previousHeight = messages.scrollHeight, previousTop = messages.scrollTop;
-  if (switched) { conversationKey = next.thread?.id; orderKey = ''; messageNodes.clear(); activities.clear(); turnNodes.clear(); messages.replaceChildren(); }
+  if (switched) { releaseHistoryImages(); conversationKey = next.thread?.id; orderKey = ''; messageNodes.clear(); activities.clear(); turnNodes.clear(); messages.replaceChildren(); }
   let earlier = $('earlier');
   if (next.hasOlder && !earlier) { earlier = button('Load earlier messages', () => emit('older')); earlier.id = 'earlier'; }
   if (earlier) { earlier.hidden = !next.hasOlder; earlier.disabled = !!next.busy; }
@@ -249,7 +343,7 @@ function renderMessages(next) {
     if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item);
   }
   const validIds = new Set(items.map(item => item.id));
-  for (const [id, node] of messageNodes) if (!validIds.has(id)) { node.row.remove(); messageNodes.delete(id); }
+  for (const [id, node] of messageNodes) if (!validIds.has(id)) { removeNodeImages(node); node.row.remove(); messageNodes.delete(id); }
   const top = earlier ? [earlier] : [];
   for (const [id, entries] of groups) {
     let group = turnNodes.get(id);
@@ -267,6 +361,7 @@ function renderMessages(next) {
         if (label) row.append(label); row.append(text); node = { row, label, text }; messageNodes.set(item.id, node);
         if (item.type === 'agentMessage') { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); row.append(actions); }
       }
+      if (item.type === 'userMessage') mountHistoryImages(node, item);
       if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'} · ${item.status || ''}`;
       if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (item.type === 'agentMessage') markdown(node.text, item.text); else node.text.textContent = item.text; }
       const commentary = item.type === 'agentMessage' && item.phase === 'commentary';
@@ -333,6 +428,7 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'dictationTranscript' && typeof data.text === 'string') { $('input').value += ($('input').value && !/\s$/.test($('input').value) ? ' ' : '') + data.text; resize(); save(); $('input').focus(); }
   if (data.type === 'toolbar') toolbarAction(data.action);
   if (data.type === 'state') render(data.state);
+  if (data.type === 'historyImage') receiveHistoryImage(data);
   if (data.type === 'error') { sending = false; openingId = null; $('send').disabled = screen === 'chat' && !!state.externalActive; notice(data.message, true); }
   if (data.type === 'notice') notice(data.message);
   if (data.type === 'home') { wantHome = true; setScreen('home'); }
