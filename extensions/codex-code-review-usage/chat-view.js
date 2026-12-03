@@ -136,7 +136,16 @@ function installCodexChat(vscode, context, options = {}) {
         if (!message || typeof message.type !== 'string') return;
         try {
           switch (message.type) {
-            case 'ready': ready = true; post({ type: 'preferences', preferences: settings.preferences() }); for (const action of pendingActions.splice(0)) post({ type: 'toolbar', action }); await refresh(); postAttachments(); break;
+            case 'ready':
+              ready = true;
+              post({ type: 'preferences', preferences: settings.preferences() });
+              for (const action of pendingActions.splice(0)) post({ type: 'toolbar', action });
+              try { await refresh(); postAttachments(); }
+              finally {
+                post({ type: 'state', state: service.snapshot() });
+                post({ type: 'startupComplete' });
+              }
+              break;
             case 'refresh': await refresh(); postAttachments(); break;
             case 'dictationStart': {
               if (!vscode.workspace.isTrusted || !service.account) throw Error('Trust the workspace and sign in to dictate.');
@@ -146,7 +155,11 @@ function installCodexChat(vscode, context, options = {}) {
             }
             case 'dictationStop': await dictation.stop(); break;
             case 'dictationCancel': await dictation.cancel(); break;
-            case 'login': await service.login(); break;
+            case 'login':
+              post({ type: 'loginLaunching', active: true });
+              try { await service.login(); }
+              finally { post({ type: 'loginLaunching', active: false }); }
+              break;
             case 'new': await service.newChat(); break;
             case 'older': await service.older(); break;
             case 'open': if (typeof message.id === 'string') await service.openThread(message.id); break;

@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.8.2 — independent chat preview
+# Codex Code Review & Usage 0.8.3 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 

@@ -147,3 +147,8 @@
 
 - Adjusted transcript gutters and request bubble width to follow the webview width. Added a fixed-size vector back icon and a bounded recorded-diff tooltip on file rows. Full diffs remain available by expanding the rows.
 - Inspected the existing Graphify source graph and updated its 47-file source scope. The graph does not validate rendered layout. All 122 tests passed, including the file row tooltip content check. Built and installed releases/code-review-usage-0.8.2-responsive-chat.vsix. Live resize and hover verification in the IDE remain pending after reload. Review batch: chat-responsive-082.
+
+## 0.8.3 preview
+
+- Added an original connection animation while the chat initializes, sign-in launch feedback, and stable Sending/Working indicators during chat requests. Indicators respect reduced motion. Startup exits on success or failure.
+- All 123 tests passed, including the webview lifecycle test. Inspected and updated the 47-file Graphify source scope. This scope does not establish visual behavior. Built and installed releases/code-review-usage-0.8.3-chat-progress.vsix in Antigravity IDE. Live animation checks after reload remain pending. Review batch: chat-progress-083.

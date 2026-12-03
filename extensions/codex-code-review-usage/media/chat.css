@@ -1,4 +1,21 @@
 :root { color-scheme: dark light; }
+#startup { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; color: var(--vscode-descriptionForeground, #aaa); }
+body:has(> #startup:not([hidden])) > :not(#startup) { visibility: hidden; }
+.connection-mark, .progress-dots { display: inline-flex; align-items: center; gap: 4px; }
+.connection-mark { height: 42px; color: var(--vscode-textLink-foreground, #65baff); }
+.connection-mark i { width: 6px; height: 22px; border-radius: 3px; background: currentColor; animation: connection-pulse 1.2s ease-in-out infinite alternate; }
+.connection-mark i:nth-child(2) { height: 34px; animation-delay: -.4s; }
+.connection-mark i:nth-child(3) { animation-delay: -.8s; }
+#turn-progress { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding-inline: 8px; font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
+.progress-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: turn-pulse 1s ease-in-out infinite alternate; }
+.progress-dots i:nth-child(2) { animation-delay: -.33s; }
+.progress-dots i:nth-child(3) { animation-delay: -.66s; }
+#login.launching { animation: turn-pulse 1s ease-in-out infinite alternate; }
+@keyframes connection-pulse { from { transform: scaleY(.65); opacity: .55; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes turn-pulse { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .connection-mark i, .progress-dots i, #login.launching { animation: none; }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; padding: 14px 14px 12px; height: 100vh; display: flex; flex-direction: column; gap: 10px; overflow: hidden; color: var(--vscode-foreground); background: var(--vscode-sideBar-background); font: 14px/1.55 var(--vscode-font-family, sans-serif); }

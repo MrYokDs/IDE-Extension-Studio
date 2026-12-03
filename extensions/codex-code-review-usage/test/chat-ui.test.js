@@ -14,6 +14,32 @@ function harness(saved = {}) {
   const dispatch = data => window.dispatchEvent(new window.MessageEvent('message', { data }));
   return { window, posted, state, dispatch, persisted: () => persisted, $: id => window.document.getElementById(id), render: patch => { Object.assign(state, patch); dispatch({ type: 'state', state: structuredClone(state) }); }, close: () => window.close() };
 }
+test('startup, sign-in launch and turn progress follow the host lifecycle', () => {
+  const h = harness(); try {
+    assert.equal(h.$('startup').hidden, false);
+    h.dispatch({ type: 'preferences', preferences: {} });
+    assert.equal(h.$('startup').hidden, false);
+    h.render({ account: null });
+    h.dispatch({ type: 'startupComplete' });
+    assert.equal(h.$('startup').hidden, true);
+    h.dispatch({ type: 'loginLaunching', active: true });
+    assert.equal(h.$('login').disabled, true);
+    h.dispatch({ type: 'loginLaunching', active: false });
+    assert.equal(h.$('login').disabled, false);
+    assert.match(h.$('notice').textContent, /Complete sign-in/);
+    h.$('input').value = 'Test';
+    h.$('send').click();
+    assert.equal(h.$('turn-progress-label').textContent, 'Sending…');
+    h.render({ busy: true });
+    h.dispatch({ type: 'sent' });
+    assert.equal(h.$('turn-progress-label').textContent, 'Working…');
+    h.render({ busy: false });
+    assert.equal(h.$('turn-progress').hidden, true);
+    h.$('send').click();
+    h.dispatch({ type: 'error', message: 'Send failed' });
+    assert.equal(h.$('turn-progress').hidden, true);
+  } finally { h.close(); }
+});
 test('selecting a chat replaces the list with a full conversation; Back restores the list and home composer starts a new chat', () => {
   const h = harness(); try {
     h.render({}); assert.equal(h.$('messages').hidden, true); assert.equal(h.$('projects').hidden, false);
