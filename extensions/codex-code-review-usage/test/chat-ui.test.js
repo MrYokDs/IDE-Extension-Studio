@@ -37,6 +37,44 @@ test('consecutive tools are summarized between narration and preserve expansion 
     assert.equal(h.window.document.querySelector('.activity > .commentary').textContent.includes('Checking'), true);
   } finally { h.close(); }
 });
+test('pending prompt appears immediately, confirms once, and failed sends preserve newer drafts', () => {
+ const h=harness(); try {
+  h.render({thread:{id:'one'},items:[{id:'old',type:'userMessage',text:'Repeat'}]});
+  h.$('input').value='Repeat'; h.$('send').click();
+  assert.equal(h.window.document.querySelectorAll('.pending-send').length,1);
+  h.render({busy:true}); assert.equal(h.window.document.querySelectorAll('.pending-send').length,1);
+  h.render({items:[{id:'old',type:'userMessage',text:'Repeat'},{id:'new',type:'userMessage',text:'Repeat'}]});
+  assert.equal(h.window.document.querySelectorAll('.pending-send').length,0);
+  h.dispatch({type:'sent'}); h.render({busy:false});
+  h.$('input').value='Fails'; h.$('send').click(); h.$('input').value='New draft';
+  h.dispatch({type:'error',message:'Unavailable'});
+  assert.equal(h.window.document.querySelector('.pending-send'),null);
+  assert.equal(h.$('input').value,'New draft');
+ }finally{h.close();}
+});
+test('native new-chat admission label and follow-up placeholder reflect current state', () => {
+ const h=harness();try{
+  h.render({thread:{id:'one'},busy:true,startingChat:true});
+  assert.equal(h.$('turn-progress-label').textContent,'Starting chat');
+  h.render({startingChat:false});assert.equal(h.$('turn-progress-label').textContent,'Working');
+  h.render({busy:false,items:[{id:'a',type:'agentMessage',text:'Done'}]});
+  assert.equal(h.$('input').placeholder,'Ask for follow-up changes');
+  h.render({thread:null,items:[]});assert.equal(h.$('input').placeholder,'Do anything');
+ }finally{h.close();}
+});
+test('streaming updates preserve unchanged paragraph/code blocks and stop animation on completion', () => {
+ const h=harness();try{
+  const user={id:'u',type:'userMessage',text:'Question',turnId:'t'};
+  const answer={id:'a',type:'agentMessage',phase:'final_answer',turnId:'t',text:'First paragraph.\n\n```js\nconst a = 1;\n```\n\nGrowing'};
+  h.render({thread:{id:'one'},activeTurn:'t',busy:true,items:[user,answer]});
+  const row=h.window.document.querySelector('.agentMessage'),first=row.querySelector('p'),code=row.querySelector('pre');
+  h.render({items:[user,{...answer,text:answer.text+' answer'}]});
+  assert.equal(row.querySelector('p'),first);assert.equal(row.querySelector('pre'),code);
+  assert.equal(row.classList.contains('streaming-answer'),true);
+  h.render({busy:false,items:[user,{...answer,text:answer.text+' answer',turnStatus:'completed'}]});
+  assert.equal(row.classList.contains('streaming-answer'),false);
+ }finally{h.close();}
+});
 test('startup, sign-in launch and turn progress follow the host lifecycle', () => {
   const h = harness(); try {
     assert.equal(h.$('startup').hidden, false);

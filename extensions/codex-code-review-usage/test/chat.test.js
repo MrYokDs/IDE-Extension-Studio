@@ -7,6 +7,26 @@ const { ChatService, visibleItem } = require('../chat-service');
 const { groupProjectThreads } = require('../desktop-projects');
 const { resolveRuntime } = require('../runtime');
 
+test('interrupt follow-up waits for matching completion; manual Stop and failure keep queue paused', async () => {
+ const create=()=>{
+  const service=new ChatService({trusted:()=>true}); service.thread={id:'chat'};service.activeTurn='turn';service.busy=true;
+  service.call=async method=>{assert.equal(method,'turn/interrupt');return {};};let drains=0;service.drainQueue=async()=>{drains++;};
+  return {service,drains:()=>drains};
+ };
+ let h=create();await h.service.interruptFollowUp({text:'Next'});assert.equal(h.drains(),0);assert.equal(h.service.queue.length,1);
+ h.service.notification({method:'turn/completed',params:{threadId:'chat',turn:{id:'turn',status:'interrupted'}}});await Promise.resolve();
+ assert.equal(h.drains(),1);assert.equal(h.service.queuePaused,false);h.service.dispose();
+ h=create();await h.service.interruptFollowUp({text:'Next'});await h.service.stop();
+ h.service.notification({method:'turn/completed',params:{threadId:'chat',turn:{id:'turn',status:'interrupted'}}});await Promise.resolve();
+ assert.equal(h.drains(),0);assert.equal(h.service.queuePaused,true);h.service.dispose();
+ h=create();h.service.call=async()=>{throw Error('interrupt unavailable');};
+ await assert.rejects(h.service.interruptFollowUp({text:'Next'}),/interrupt unavailable/);
+ assert.equal(h.service.queue.length,0);assert.equal(h.service.interruptFollowUpTarget,null);h.service.dispose();
+ h=create();await h.service.interruptFollowUp({text:'Next'});
+ h.service.notification({method:'turn/completed',params:{threadId:'chat',turn:{id:'turn',status:'failed'}}});await Promise.resolve();
+ assert.equal(h.drains(),0);assert.equal(h.service.queuePaused,true);h.service.dispose();
+});
+
 test('native failed turn preserves a bounded user-facing error once and excludes diagnostic fields', () => {
  const service=new ChatService(); service.thread={id:'t'}; service.busy=true;
  const params={threadId:'t',turn:{id:'failed',status:'failed',error:{message:'Usage limit reached',stack:'private-stack',additionalDetails:'private-details'}}};

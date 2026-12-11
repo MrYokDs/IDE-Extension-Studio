@@ -12,7 +12,7 @@ class Settings extends EventEmitter {
   constructor(vscode, context, service) { super(); this.vscode = vscode; this.context = context; this.service = service; this.panel = null; this.current = 'general'; this.config = null; this.memory = null; this.serial = 0; }
   preferences() { return { sendShortcut: 'enter', followUp: 'queue', showContextUsage: false, ...(this.context.globalState?.get('codexChat.preferences', {}) || {}), ...(this.config ? { speed: this.config.config?.service_tier === 'fast' ? 'fast' : 'default' } : {}) }; }
   async savePreference(key, value) {
-    if (!(key === 'reviewDelivery' && ['inline', 'detached'].includes(value) || key === 'sendShortcut' && ['enter', 'ctrl-enter', 'cmdAlways', 'cmdIfMultiline'].includes(value) || key === 'followUp' && ['queue', 'steer'].includes(value) || key === 'showContextUsage' && typeof value === 'boolean')) throw Error('Unsupported preference.');
+    if (!(key === 'reviewDelivery' && ['inline', 'detached'].includes(value) || key === 'sendShortcut' && ['enter', 'ctrl-enter', 'cmdAlways', 'cmdIfMultiline'].includes(value) || key === 'followUp' && ['queue', 'steer', 'interrupt'].includes(value) || key === 'showContextUsage' && typeof value === 'boolean')) throw Error('Unsupported preference.');
     const next = { ...this.preferences(), [key]: value }; delete next.speed;
     if (!this.context.globalState?.update) throw Error('Preference storage unavailable.');
     await this.context.globalState.update('codexChat.preferences', next); this.emit('preferences', this.preferences());

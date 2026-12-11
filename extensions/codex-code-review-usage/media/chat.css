@@ -193,6 +193,12 @@ body.vscode-light .permissions-menu small, body.vscode-light .permissions-headin
 .tool-run .tool-row > summary { font-size: 11px; }
 .message.turnError { color: var(--vscode-descriptionForeground, #999); text-align: center; padding: 18px 24px; margin: 20px 0; }
 .message.turnError > .markdown { white-space: pre-wrap; }
+.pending-send { width: 100%; max-width: 800px !important; margin-inline: auto !important; animation: prompt-enter 160ms ease-out; }
+.pending-send > .markdown { opacity: .75; }
+.streaming-answer > .markdown > :last-child { animation: answer-reveal 120ms ease-out; }
+@keyframes prompt-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes answer-reveal { from { opacity: .7; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pending-send, .streaming-answer > .markdown > :last-child { animation: none; } }
 /* Native disclosure animation is progressive enhancement; older webviews keep
    fully functional instantaneous details. No motion on restored history. */
 @supports (interpolate-size: allow-keywords) {

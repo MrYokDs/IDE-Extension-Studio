@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.8.7 — independent chat preview
+# Codex Code Review & Usage 0.8.8 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -19,6 +19,8 @@ The attachment menu accepts selected editor code, local UTF-8 text files and PNG
 Ask for approval uses explicit native command/file prompts. Approve for me delegates approval review to the runtime's auto_review reviewer within the workspace sandbox, and Read only uses the read-only sandbox. Additional file/network permission requests require an explicit native decision and grant at most the requested permissions for that turn. Unknown interactive request kinds fail closed. Sending chat messages, including queued follow-ups, uses the account's normal model quota/credits. Usage/history reads do not generate model output.
 
 ## Preview limitations
+
+Regular pending prompts appear before runtime admission and reconcile when confirmed. Streaming keeps unchanged Markdown blocks. Prompt/answer fades honor reduced motion; their timings are approximations. Follow-up behavior also supports Interrupt: the next input waits for the owned turn to finish interruption. Manual Stop or runtime failure leaves follow-ups paused.
 
 Startup now uses the existing logo asset with a centered 2.2-second sheen, and active activity labels use a 2-second text shimmer. Elapsed time follows the native turn timestamp (or receipt of turn-start when absent). Waiting for input, stopping and completed/interrupted work do not keep animating. Reduced-motion, forced-colors and hidden-view states are respected. These changes are based on selected installed reference artifacts; they do not establish full animation or feature parity. See `docs/codex-feature-parity.md` in the source repository for evidence and remaining acceptance checks.
 

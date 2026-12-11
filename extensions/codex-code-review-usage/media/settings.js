@@ -28,7 +28,7 @@ function render(section, next) {
   heading('Composer');
   row('Show context usage', 'See how close the current chat is to its context limit when the runtime reports it.', toggle('Show context usage', !!p.showContextUsage, v => pref('showContextUsage', v)));
   row('Send shortcut', 'Choose when Enter sends a prompt or inserts a new line.', select('Send shortcut', [['enter','Enter'],['cmdIfMultiline','Ctrl+Enter for multiline'],['cmdAlways','Ctrl+Enter'], ...(p.sendShortcut === 'ctrl-enter' ? [['ctrl-enter','Ctrl+Enter (saved)']] : [])], p.sendShortcut || 'enter', v => pref('sendShortcut', v)));
-  row('Follow-up behavior', 'Queue follow-ups while Codex runs or steer the current run. Ctrl+Shift+Enter does the opposite for one message.', segmented([['queue','Queue'],['steer','Steer']], p.followUp || 'queue', v => pref('followUp', v)));
+  row('Follow-up behavior', 'Queue follow-ups, steer the current run, or interrupt then send. Ctrl+Shift+Enter does the opposite for one message.', segmented([['queue','Queue'],['steer','Steer'],['interrupt','Interrupt']], p.followUp || 'queue', v => pref('followUp', v)));
  }
  if (section === 'voice') {
   row('Voice dictionary', 'Words or phrases dictation should recognize. Shared dictionary integration is not available in this client yet.', disabled(button('Manage', () => {}), 'The native shared dictionary contract has not been verified.'));

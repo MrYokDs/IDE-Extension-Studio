@@ -72,7 +72,7 @@ class ChatService extends EventEmitter {
   }
   async call(method, params) { return (await this.connect()).request(method, params); }
   selectModel(id) { const model = this.models.find(model => model.id === id || model.model === id); if (model) this.emit('modelSelected', model.name); }
-  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, turnStartedAt: this.busy ? this.turnStartedAt ?? null : null, stopping: !!(this.busy && this.stopRequested), waitingForInput: !!(this.busy && this.pendingInputCount > 0), externalActive: !!this.externalActive, availabilityUnknown: !!this.availabilityUnknown, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, startingChat: !!(this.busy && this.startingChat), turnStartedAt: this.busy ? this.turnStartedAt ?? null : null, stopping: !!(this.busy && this.stopRequested), waitingForInput: !!(this.busy && this.pendingInputCount > 0), externalActive: !!this.externalActive, availabilityUnknown: !!this.availabilityUnknown, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
   async historyImage(threadId, itemId, index) {
     if (!this.options.trusted?.() || !this.thread || threadId !== this.thread.id || typeof itemId !== 'string' || !Number.isInteger(index) || index < 0) throw Error('Image request is not valid for the current trusted chat.');
     const source = this.items.find(item => item.id === itemId && item.type === 'userMessage')?.images?.[index];
@@ -164,8 +164,18 @@ class ChatService extends EventEmitter {
     this.validateInput(input);
     const payloadSize = value => (value.images || []).reduce((n, image) => n + image.length, 0);
     if (this.queue.reduce((n, q) => n + payloadSize(q.input), payloadSize(input)) > 24 * 1024 * 1024) throw Error('Queued images exceed the memory limit. Wait for the current queue first.');
-    this.queue.push({ id: `queue-${randomUUID()}`, threadId: this.thread.id, input });
+    const id = `queue-${randomUUID()}`;
+    this.queue.push({ id, threadId: this.thread.id, input });
     this.emit('update');
+    return id;
+  }
+  async interruptFollowUp(input) {
+    if (!this.busy || !this.activeTurn || !this.options.trusted?.() || this.interruptFollowUpTarget) throw Error('No owned active turn available to interrupt.');
+    const threadId = this.thread?.id, turnId = this.activeTurn;
+    const queueId = this.enqueue(input);
+    this.interruptFollowUpTarget = { threadId, turnId, queueId };
+    try { await this.stop(true); }
+    catch (error) { this.interruptFollowUpTarget = null; this.removeQueued(queueId); throw error; }
   }
   removeQueued(id) { this.queue = this.queue.filter(q => q.id !== id); this.emit('update'); }
   async drainQueue() {
@@ -264,7 +274,7 @@ class ChatService extends EventEmitter {
     this.selectModel(selected.id);
     if (!['default','plan'].includes(collaboration) || collaboration === 'plan' && !(this.collaborationModes || []).includes('plan')) throw Error('The selected collaboration mode is unavailable. Refresh the runtime capabilities.');
     const reviewInstructions = this.options.reviewInstructions?.();
-    this.busy = true; this.sendingTurn = true; this.stopRequested = false; this.emit('update');
+    this.busy = true; this.sendingTurn = true; this.stopRequested = false; this.startingChat = !this.thread; this.emit('update');
     try {
       const permissions = await this.permissionPolicy(mode, cwd);
       const policy = { ...permissions.thread, cwd, model: selected.model, ...(reviewInstructions ? { developerInstructions: reviewInstructions } : {}) };
@@ -272,6 +282,7 @@ class ChatService extends EventEmitter {
       const isNew = !this.thread;
       const response = this.thread ? await this.call('thread/resume', { threadId: this.thread.id, ...policy, excludeTurns: true }) : await this.call('thread/start', { ...policy, ...(project ? { projectId: project.id } : {}) });
       this.thread = { ...response.thread, name: response.thread.name || text.slice(0, 70) || 'Image chat' };
+      this.startingChat = false;
       (this.writerThreads ||= new Set()).add(this.thread.id);
       if (this.stopRequested) throw Error('Task cancelled before generation started.');
       if (isNew) await this.call('thread/name/set', { threadId: this.thread.id, name: this.thread.name });
@@ -290,7 +301,8 @@ class ChatService extends EventEmitter {
       this.busy = false; this.activeTurn = null; this.queuePaused = true; this.emit('update'); throw error;
     } finally { this.sendingTurn = false; if (this.queue.length && !this.busy) queueMicrotask(() => this.drainQueue()); }
   }
-  async stop() {
+  async stop(forFollowUp = false) {
+    if (!forFollowUp) this.interruptFollowUpTarget = null;
     this.stopRequested = true; this.queuePaused = true; this.emit('update');
     try { if (this.thread && this.activeTurn) await this.call('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); }
     catch (error) { this.stopRequested = false; this.emit('update'); throw error; }
@@ -318,7 +330,13 @@ class ChatService extends EventEmitter {
       for (const item of this.items) if (item.turnId === p.turn?.id) Object.assign(item, turnPresentation(p.turn));
       const failure = turnFailure(p.turn);
       if (failure && !this.items.some(item => item.id === failure.id)) this.items.push(failure);
-      this.busy = false; this.activeTurn = null; this.turnStartedAt = null; if (p.turn?.status !== 'completed') this.queuePaused = true; else queueMicrotask(() => this.drainQueue());
+      const target = this.interruptFollowUpTarget;
+      this.interruptFollowUpTarget = null;
+      const followUp = target && target.threadId === p.threadId && target.turnId === p.turn?.id && this.queue.some(q => q.id === target.queueId) && ['completed','interrupted'].includes(p.turn?.status);
+      this.busy = false; this.activeTurn = null; this.turnStartedAt = null;
+      if (followUp) this.queuePaused = false;
+      else if (p.turn?.status !== 'completed') this.queuePaused = true;
+      if (followUp || p.turn?.status === 'completed') queueMicrotask(() => this.drainQueue());
     }
     if (method === 'item/started' || method === 'item/completed') {
       const item = visibleItem(p.item, { ...(this.liveTurn?.id === p.turnId ? this.liveTurn : {}), id: p.turnId });

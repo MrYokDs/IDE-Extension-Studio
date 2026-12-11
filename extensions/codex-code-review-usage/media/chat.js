@@ -16,9 +16,18 @@ function resize() { $('input').style.height = 'auto'; $('input').style.height = 
 function editingBlocked(value = state) { return !!(value.externalActive || value.availabilityUnknown); }
 let progressTimer;
 const progressElement = $('turn-progress');
+let pendingEcho = null;
+function clearPendingEcho() { pendingEcho?.row.remove(); pendingEcho = null; }
+function mountPendingEcho(next = state) {
+  if (!pendingEcho) return;
+  const confirmed = (next.items || []).some(item => item.type === 'userMessage' && !pendingEcho.previousIds.has(item.id) && item.text === pendingEcho.text);
+  if (confirmed || editingBlocked(next)) return clearPendingEcho();
+  $('messages').insertBefore(pendingEcho.row, progressElement.parentElement === $('messages') ? progressElement : null);
+}
 function runningLabel(items = []) {
   if (state.stopping) return 'Stopping';
   if (state.waitingForInput) return 'Waiting for your response';
+  if (state.startingChat) return 'Starting chat';
   const started = items.find(item => Number.isFinite(item.turnStartedAt))?.turnStartedAt ?? state.turnStartedAt;
   const elapsed = Number.isFinite(started) ? Math.max(0, Date.now() - started * 1000) : null;
   return elapsed != null && elapsed >= 1000 ? 'Working for ' + formatElapsed(elapsed) : 'Working';
@@ -41,10 +50,10 @@ function renderTurnProgress() {
 document.addEventListener('visibilitychange', () => { document.body.classList.toggle('motion-paused', document.hidden); renderTurnProgress(); });
 window.addEventListener('pagehide', () => { clearInterval(progressTimer); progressTimer = null; });
 function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : ''; $('chat-header').hidden = screen !== 'chat'; $('locked').hidden = screen !== 'chat' || !editingBlocked(); $('composer').hidden = screen === 'chat' && editingBlocked(); $('input').disabled = screen === 'chat' && editingBlocked(); save(); }
-function openChat(id) { wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
+function openChat(id) { clearPendingEcho(); wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
 $('back').addEventListener('click', () => { wantHome = true; openingId = null; notice(''); setScreen('home'); });
 function toolbarAction(action) {
-  if (action === 'new') { if (state.busy || state.queue?.length) return; wantHome = false; setScreen('chat'); emit('new'); }
+  if (action === 'new') { if (state.busy || state.queue?.length || sending) return; clearPendingEcho(); wantHome = false; setScreen('chat'); emit('new'); }
   if (action === 'refresh') { if (screen === 'chat' && state.thread && !state.busy) openChat(state.thread.id); else emit('refresh'); }
   if (action === 'settings') { $('settings-menu').hidden = !$('settings-menu').hidden; if (!$('settings-menu').hidden) $('settings-menu').querySelector('button').focus(); }
   if (action === 'search') { wantHome = true; openingId = null; setScreen('home'); $('search').hidden = false; $('search').focus(); }
@@ -103,8 +112,14 @@ $('input').addEventListener('input', () => { resize(); save(); });
 function send(opposite = false) {
   if (dictationPhase !== 'idle' || sending || (screen === 'chat' && editingBlocked()) || (!$('input').value.trim() && !attachments.some(a => a.kind === 'image')) || (screen === 'home' && state.busy)) return;
   pendingText = $('input').value; sending = true; $('send').disabled = true; notice('');
-  renderTurnProgress();
   const newThread = screen === 'home'; wantHome = false;
+  if (!state.busy && !pendingText.trimStart().startsWith('/')) {
+    clearPendingEcho();
+    const row = document.createElement('article'), text = document.createElement('div'); row.className = 'message userMessage pending-send'; text.className = 'markdown'; text.textContent = pendingText; row.append(text); row.setAttribute('aria-label', 'Sending message');
+    pendingEcho = { row, text: pendingText, previousIds: new Set((state.items || []).map(item => item.id)) };
+    setScreen('chat'); mountPendingEcho(); $('messages').scrollTop = $('messages').scrollHeight;
+  }
+  renderTurnProgress();
   emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, collaboration: state.collaborationMode || 'default', context: $('context').checked, newThread, followUp: opposite ? preferences.followUp === 'steer' ? 'queue' : 'steer' : preferences.followUp });
 }
 $('send').addEventListener('click', () => send());
@@ -267,6 +282,15 @@ function transcriptText(source) {
 function reconcile(parent, children) {
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] || null); });
   const wanted = new Set(children); for (const child of [...parent.children]) if (!wanted.has(child)) child.remove();
+}
+function updateMarkdown(node, source) {
+  const next = document.createElement('div'); markdown(next, source);
+  // Keep unchanged leading blocks (including code and interactive controls).
+  // Only the evolving suffix is replaced; no synthetic characters are added.
+  const old = [...node.children], fresh = [...next.children];
+  let stable = 0;
+  while (stable < old.length && stable < fresh.length && old[stable].outerHTML === fresh[stable].outerHTML) stable++;
+  reconcile(node, [...old.slice(0, stable), ...fresh.slice(stable)]);
 }
 function formatElapsed(duration) {
   const seconds = Math.floor(duration / 1000), minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
@@ -464,7 +488,8 @@ function renderMessages(next) {
       if (item.type === 'userMessage') mountHistoryImages(node, item);
       if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'}${item.status ? ' · ' + item.status : ''}`;
       if (tool) node.row.dataset.toolType = item.type;
-      if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (['agentMessage','plan'].includes(item.type)) markdown(node.text, item.text); else node.text.textContent = item.text; }
+      if (node.value !== item.text) { node.value = item.text; if (['agentMessage','plan'].includes(item.type)) updateMarkdown(node.text, item.text); else node.text.textContent = item.text; }
+      node.row.classList.toggle('streaming-answer', working && item.type === 'agentMessage' && item.phase !== 'commentary');
       const commentary = item.type === 'agentMessage' && item.phase === 'commentary';
       node.row.classList.toggle('commentary', commentary);
       if (item.type === 'userMessage') before.push(node.row);
@@ -517,6 +542,7 @@ function renderMessages(next) {
   for (const [id, group] of turnNodes) if (!groups.has(id)) { group.row.remove(); turnNodes.delete(id); activities.delete(id); }
   top.push(progressElement);
   reconcile(messages, top);
+  mountPendingEcho(next);
   const prepended = !switched && orderKey && nextOrder.endsWith(orderKey) && orderKey !== nextOrder;
   orderKey = nextOrder;
   if (prepended) messages.scrollTop = previousTop + messages.scrollHeight - previousHeight;
@@ -539,12 +565,13 @@ function render(next) {
   $('account').hidden = !!next.account; $('plan').textContent = next.account ? `ChatGPT · ${({ edu: 'Education (Edu)' })[next.account.plan] || next.account.plan || next.account.type}` : 'Not signed in';
   $('locked-title').textContent = next.availabilityUnknown && !next.externalActive ? 'Editing availability could not be verified' : 'This is open in another app'; $('locked-message').textContent = next.availabilityUnknown && !next.externalActive ? 'Retry to check before continuing here.' : 'Close it there to continue here.';
   $('folder').textContent = ''; $('working').title = next.thread?.cwd || 'Work locally';
+  $('input').placeholder = next.thread && (next.items || []).some(item => item.type === 'agentMessage') ? 'Ask for follow-up changes' : 'Do anything';
   $('context-usage').hidden = !preferences.showContextUsage || !next.contextUsage; $('context-usage').textContent = next.contextUsage ? Math.min(100, Math.round(next.contextUsage.used / next.contextUsage.limit * 100)) + '% context used' : '';
   renderGroups();
   const key = JSON.stringify(next.models);
   if (key !== modelKey) { modelKey = key; const old = $('model').value || saved.model; $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; })); if (next.models?.some(m => m.model === old)) $('model').value = old; else { const def = next.models?.find(m => m.isDefault); if (def) $('model').value = def.model; } efforts(); if (!restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort; updateModelLabel(); }
   setScreen(screen); renderMessages(next); renderTurnProgress(); renderQueue();
-  $('stop').hidden = !next.busy; $('send').disabled = dictationPhase !== 'idle' || sending || (screen === 'chat' && editingBlocked(next)) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? preferences.followUp === 'steer' ? 'Steer current run' : 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
+  $('stop').hidden = !next.busy; $('send').disabled = dictationPhase !== 'idle' || sending || (screen === 'chat' && editingBlocked(next)) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? preferences.followUp === 'steer' ? 'Steer current run' : preferences.followUp === 'interrupt' ? 'Interrupt and send follow-up' : 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
   if (!restored && next.recents?.length) { restored = true; if (saved.screen === 'chat' && saved.threadId && next.recents.some(chat => chat.id === saved.threadId)) openChat(saved.threadId); }
 }
 function renderAttachments(items) {
@@ -579,10 +606,10 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'mentionResults' && data.requestId === completionRequest) renderCompletions(data.items || [],'mention');
   if (data.type === 'recovery') { $('recovery').hidden = !data.count; $('recovery-label').textContent = `${data.count || 0} queued messages can be recovered. Restored messages stay paused.`; }
   if (data.type === 'historyImage') receiveHistoryImage(data);
-  if (data.type === 'error') { sending = false; renderTurnProgress(); openingId = null; $('send').disabled = screen === 'chat' && editingBlocked(); notice(data.message, true); }
+  if (data.type === 'error') { clearPendingEcho(); sending = false; renderTurnProgress(); openingId = null; $('send').disabled = screen === 'chat' && editingBlocked(); notice(data.message, true); }
   if (data.type === 'notice') notice(data.message);
   if (data.type === 'home') { wantHome = true; setScreen('home'); }
-  if (data.type === 'sent') { sending = false; renderTurnProgress(); if ($('input').value === pendingText) $('input').value = ''; pendingText = ''; if (data.queued) notice('Follow-up queued.'); else if (!data.localCommand) setScreen('chat'); closeCompletions(); resize(); save(); $('send').disabled = screen === 'chat' && editingBlocked(); }
+  if (data.type === 'sent') { if (data.queued || data.localCommand) clearPendingEcho(); sending = false; renderTurnProgress(); if ($('input').value === pendingText) $('input').value = ''; pendingText = ''; if (data.queued) notice('Follow-up queued.'); else if (!data.localCommand) setScreen('chat'); closeCompletions(); resize(); save(); $('send').disabled = screen === 'chat' && editingBlocked(); }
   if (data.type === 'attachments') renderAttachments(data.items || []);
 });
 resize(); emit('ready');

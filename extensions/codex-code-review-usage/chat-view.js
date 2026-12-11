@@ -206,7 +206,7 @@ function installCodexChat(vscode, context, options = {}) {
               const input = { text: message.text, model: message.model, effort: message.effort, mode: message.mode, collaboration: service.collaborationMode || 'default', context: ideContext, images: selected.filter(a => a.kind === 'image').map(a => a.data) };
               if (message.newThread === true && !service.busy) await service.newChat();
               const queued = service.busy;
-              if (queued && message.followUp === 'steer') await service.steer(input); else if (queued) service.enqueue(input); else if (input.text.trim() === '/review') await service.review(); else await service.send(input);
+              if (queued && message.followUp === 'steer') await service.steer(input); else if (queued && message.followUp === 'interrupt') await service.interruptFollowUp(input); else if (queued) service.enqueue(input); else if (input.text.trim() === '/review') await service.review(); else await service.send(input);
               const sent = new Set(selected.map(a => a.id)); attachments = attachments.filter(a => !sent.has(a.id)); postAttachments();
               post({ type: 'sent', queued: queued && message.followUp !== 'steer' }); break;
             }
