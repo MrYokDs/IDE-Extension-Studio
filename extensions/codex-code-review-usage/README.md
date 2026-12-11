@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.8.3 — independent chat preview
+# Codex Code Review & Usage 0.8.5 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -17,6 +17,8 @@ The attachment menu accepts selected editor code, local UTF-8 text files and PNG
 Ask for approval uses explicit native command/file prompts. Approve for me delegates approval review to the runtime's auto_review reviewer within the workspace sandbox, and Read only uses the read-only sandbox. Additional file/network permission requests require an explicit native decision and grant at most the requested permissions for that turn. Unknown interactive request kinds fail closed. Sending chat messages, including queued follow-ups, uses the account's normal model quota/credits. Usage/history reads do not generate model output.
 
 ## Preview limitations
+
+Startup now uses the existing logo asset with a centered 2.2-second sheen, and active activity labels use a 2-second text shimmer. Elapsed time follows the native turn timestamp (or receipt of turn-start when absent). Waiting for input, stopping and completed/interrupted work do not keep animating. Reduced-motion, forced-colors and hidden-view states are respected. These changes are based on selected installed reference artifacts; they do not establish full animation or feature parity. See `docs/codex-feature-parity.md` in the source repository for evidence and remaining acceptance checks.
 
 Full parity is still in progress: realtime voice, cloud/remote/WSL execution, advanced mentions/slash commands, plan controls, tables/diagrams and richer Markdown actions, full MCP elicitation/session permissions, external-turn reconnection and cross-account/fresh-login acceptance remain pending. Code Review supplies explicit before/publish snapshot instructions using the installed helper when enabled; it requires Node on PATH and model compliance. A complete agent-edit-to-auto-review run is not yet acceptance-tested. Keep the existing official extension available until migration acceptance; it is not automatically uninstalled.
 

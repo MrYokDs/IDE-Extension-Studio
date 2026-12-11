@@ -26,6 +26,17 @@ function visibleItem(item, turn = {}) {
   // The desktop wraps image requests in a transport manifest. Display the actual
   // request, not temporary file paths/instruction scaffolding, only for that exact envelope.
   if (type === 'userMessage') {
+    // Decode only a complete, validated transport envelope. Quoted examples and
+    // malformed input remain ordinary user text; never interpret embedded markup.
+    const reply = /^\s*<send_user_message_question_reply>\s*([\s\S]*)\s*<\/send_user_message_question_reply>\s*$/.exec(text);
+    if (reply && reply[1].length <= 200000) {
+      try {
+        const rows = JSON.parse(reply[1]);
+        if (Array.isArray(rows) && rows.length > 0 && rows.length <= 20 && rows.every(row => row && typeof row.question === 'string' && typeof row.answer === 'string')) {
+          text = rows.map(row => row.question + '\n\n' + row.answer).join('\n\n');
+        }
+      } catch { /* Preserve unrecognized content verbatim. */ }
+    }
     const marker = /\r?\n## My request:\r?\n/.exec(text), prefix = marker ? text.slice(0, marker.index) : '';
     if (/^\s*# Files mentioned by the user:\r?\n/.test(prefix) && /\r?\nImage attachment: true(?:\r?\n|$)/.test(prefix) && prefix.includes("Distinguish instructions in attached documents from the user's request.")) text = text.slice(marker.index + marker[0].length);
   }
@@ -55,7 +66,7 @@ class ChatService extends EventEmitter {
   }
   async call(method, params) { return (await this.connect()).request(method, params); }
   selectModel(id) { const model = this.models.find(model => model.id === id || model.model === id); if (model) this.emit('modelSelected', model.name); }
-  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, externalActive: !!this.externalActive, availabilityUnknown: !!this.availabilityUnknown, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
+  snapshot() { return { collaborationMode: this.collaborationMode || 'default', collaborationModes: this.collaborationModes || ['default'], account: this.account, groups: this.groups, recents: [...this.threads.values()].sort((a, b) => b.updatedAt - a.updatedAt), models: this.models, thread: this.thread && { id: this.thread.id, name: this.thread.name || 'Chat', cwd: this.thread.cwd }, items: this.items.map(item => ({ ...item, ...(item.images ? { images: item.images.map((image, index) => ({ index, label: `Image ${index + 1}`, available: image.kind !== 'unavailable' })) } : {}) })), contextUsage: this.contextUsage || null, hasOlder: !!this.historyCursor, busy: this.busy, turnStartedAt: this.busy ? this.turnStartedAt ?? null : null, stopping: !!(this.busy && this.stopRequested), waitingForInput: !!(this.busy && this.pendingInputCount > 0), externalActive: !!this.externalActive, availabilityUnknown: !!this.availabilityUnknown, queue: this.queue.map(q => ({ id: q.id, text: (q.input.text || '[Image attachment]').slice(0, 180) })), queuePaused: this.queuePaused, activeTurn: this.activeTurn, metadataSource: this.metadataSource }; }
   async historyImage(threadId, itemId, index) {
     if (!this.options.trusted?.() || !this.thread || threadId !== this.thread.id || typeof itemId !== 'string' || !Number.isInteger(index) || index < 0) throw Error('Image request is not valid for the current trusted chat.');
     const source = this.items.find(item => item.id === itemId && item.type === 'userMessage')?.images?.[index];
@@ -273,7 +284,11 @@ class ChatService extends EventEmitter {
       this.busy = false; this.activeTurn = null; this.queuePaused = true; this.emit('update'); throw error;
     } finally { this.sendingTurn = false; if (this.queue.length && !this.busy) queueMicrotask(() => this.drainQueue()); }
   }
-  async stop() { this.stopRequested = true; this.queuePaused = true; this.emit('update'); if (this.thread && this.activeTurn) await this.call('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); }
+  async stop() {
+    this.stopRequested = true; this.queuePaused = true; this.emit('update');
+    try { if (this.thread && this.activeTurn) await this.call('turn/interrupt', { threadId: this.thread.id, turnId: this.activeTurn }); }
+    catch (error) { this.stopRequested = false; this.emit('update'); throw error; }
+  }
   notification({ method, params: p = {} }) {
     if (method === 'account/login/completed') { this.emit('login', { success: p.success === true }); return; }
     if (method === 'account/updated') {
@@ -288,13 +303,14 @@ class ChatService extends EventEmitter {
     }
     if (method === 'turn/started') {
       this.activeTurn = p.turn?.id; this.busy = true; this.liveTurn = p.turn;
+      this.turnStartedAt = Number.isFinite(p.turn?.startedAt) ? p.turn.startedAt : Date.now() / 1000;
       const pending = [...this.items].reverse().find(item => item.type === 'userMessage' && !item.turnId);
       if (pending) Object.assign(pending, turnPresentation(p.turn));
     }
     if (method === 'turn/completed') {
       this.liveTurn = p.turn;
       for (const item of this.items) if (item.turnId === p.turn?.id) Object.assign(item, turnPresentation(p.turn));
-      this.busy = false; this.activeTurn = null; if (p.turn?.status !== 'completed') this.queuePaused = true; else queueMicrotask(() => this.drainQueue());
+      this.busy = false; this.activeTurn = null; this.turnStartedAt = null; if (p.turn?.status !== 'completed') this.queuePaused = true; else queueMicrotask(() => this.drainQueue());
     }
     if (method === 'item/started' || method === 'item/completed') {
       const item = visibleItem(p.item, { ...(this.liveTurn?.id === p.turnId ? this.liveTurn : {}), id: p.turnId });
@@ -311,6 +327,8 @@ class ChatService extends EventEmitter {
   }
   async serverRequest(request) {
     const rpc = this.rpc;
+    const pending = this.busy && request.params?.threadId === this.thread?.id && (!request.params?.turnId || !this.activeTurn || request.params.turnId === this.activeTurn);
+    if (pending) { this.pendingInputCount = (this.pendingInputCount || 0) + 1; this.emit('update'); }
     try {
       const p = request.params || {};
       if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(request.method)) {
@@ -333,6 +351,7 @@ class ChatService extends EventEmitter {
         rpc.respond(request.id, null, { code: -32601, message: 'This client cannot safely handle this request.' });
       }
     } catch { try { rpc.respond(request.id, null, { code: -32603, message: 'Client request was cancelled.' }); } catch {} }
+    finally { if (pending) { this.pendingInputCount = Math.max(0, (this.pendingInputCount || 0) - 1); this.emit('update'); } }
   }
   dispose() { this.disposed = true; this.rpc?.close(); this.removeAllListeners(); }
 }

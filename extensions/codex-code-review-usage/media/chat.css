@@ -1,21 +1,19 @@
 :root { color-scheme: dark light; }
 #startup { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; color: var(--vscode-descriptionForeground, #aaa); }
 body:has(> #startup:not([hidden])) > :not(#startup) { visibility: hidden; }
-.connection-mark, .progress-dots { display: inline-flex; align-items: center; gap: 4px; }
-.connection-mark { height: 42px; color: var(--vscode-textLink-foreground, #65baff); }
-.connection-mark i { width: 6px; height: 22px; border-radius: 3px; background: currentColor; animation: connection-pulse 1.2s ease-in-out infinite alternate; }
-.connection-mark i:nth-child(2) { height: 34px; animation-delay: -.4s; }
-.connection-mark i:nth-child(3) { animation-delay: -.8s; }
-#turn-progress { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding-inline: 8px; font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
-.progress-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: turn-pulse 1s ease-in-out infinite alternate; }
-.progress-dots i:nth-child(2) { animation-delay: -.33s; }
-.progress-dots i:nth-child(3) { animation-delay: -.66s; }
-#login.launching { animation: turn-pulse 1s ease-in-out infinite alternate; }
-@keyframes connection-pulse { from { transform: scaleY(.65); opacity: .55; } to { transform: scaleY(1); opacity: 1; } }
-@keyframes turn-pulse { from { opacity: .55; } to { opacity: 1; } }
+.connection-mark { position: relative; width: 44px; height: 44px; background: #ffffffad; mask: url('chatgpt.svg') center / contain no-repeat; }
+.connection-mark::after { content: ''; position: absolute; inset-block: 0; left: 0; width: 220%; background: linear-gradient(112deg, transparent 22%, #ffffff0a 38%, #ffffff7a 49%, #ffffff14 56%, transparent 74%); animation: startup-sheen 2.2s cubic-bezier(.4,0,.2,1) infinite; }
+body.vscode-light .connection-mark { background: #0000003d; }
+#turn-progress { max-width: 800px; width: 100%; margin: 24px auto; color: var(--vscode-descriptionForeground, #aaa); }
+.status-shimmer { display: inline-block; background: var(--vscode-descriptionForeground, #999) linear-gradient(90deg, transparent, var(--vscode-foreground, #ddd) 40%, var(--vscode-foreground, #ddd) 60%, transparent); background-repeat: no-repeat; background-size: 50% 200%; background-position: -100% 0; background-clip: text; -webkit-text-fill-color: transparent; animation: status-sheen 2s steps(48,end) infinite; }
+@keyframes startup-sheen { from { transform: translateX(-76.3636%); } to { transform: translateX(57.2727%); } }
+@keyframes status-sheen { from { background-position: -100% 0; } to { background-position: 250% 0; } }
+body.motion-paused .status-shimmer, body.motion-paused .connection-mark::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  .connection-mark i, .progress-dots i, #login.launching { animation: none; }
+  .connection-mark::after { animation: none; }
+  .status-shimmer { animation: none; background: none; -webkit-text-fill-color: currentColor; }
 }
+@media (forced-colors: active) { .status-shimmer { animation: none; background: none; -webkit-text-fill-color: CanvasText; } .connection-mark { background: CanvasText; } .connection-mark::after { display: none; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; padding: 14px 14px 12px; height: 100vh; display: flex; flex-direction: column; gap: 10px; overflow: hidden; color: var(--vscode-foreground); background: var(--vscode-sideBar-background); font: 14px/1.55 var(--vscode-font-family, sans-serif); }

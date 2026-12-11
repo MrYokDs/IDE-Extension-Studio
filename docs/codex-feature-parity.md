@@ -98,3 +98,42 @@ Full access and legacy config-based Custom are now selectable. Both require a na
 - Windows helper again reported the actual IDE window minimized, so native UI interaction was not verified. No repeated user permission request or claim of native visual success. Completed turns under an idle foreign lock now keep Worked duration instead of Working.
 - Validation: 122 tests pass, including native writer-error classification, temporary-client closure, external/unknown/own writer cases, image placement structure, relative paths and completed-vs-running labels. Source Graphify scope is maintained source/tools. Review batches layout-lock-081-20261202 and lock-probe-081-20261202.
 - Native IDE follow-up (2026-12-02): selected the already open Antigravity IDE window and reloaded it without launching another instance. Loaded resource URI confirmed 0.8.1. Real chat accessibility and screenshot showed the separate compact thumbnail above its text bubble, workspace-relative file rows, vector file icon, preserved Worked durations, and the bottom This is open in another app warning with the composer absent. Retry interaction did not complete because Windows reported another foreground window at the stale target coordinates; no Retry pass claimed. No chat message or model turn was sent. Slash/mention/Code-Plan interaction and pixel-perfect parity remain pending.
+# Reference re-audit — 2026-12-03 (0.8.4 work)
+
+Requested target: all behavior/UI/animations of `openai.chatgpt` 26.1120.50957, retaining our project grouping and native top toolbar. Windows local acceptance remains the selected environment. Status: **in progress, not complete parity**.
+
+## Evidence recovered in this pass
+
+- Installed directory identity from REA: SHA-256 `4495ba46bebecf96033fbddfd1d1d34ded2e6d49f2662716d7de13daa93c4571`. Full artifact inventory is not full source or runtime coverage. The previous pre-compaction invocation had no retained result available; it is not counted as completed analysis.
+- REA parent `ev_bbc68c3ce2c1d9d6b6904db2daa5ac078007234697a4e54b4efb1e8dd539e761`: selected `working-status-36b489cbdfc0.js` and `compact-working-preview-291df00282fa.js`. These include **floating composer** behavior; they must not automatically be treated as IDE behavior. Complete retained bundle is local/ignored at `diagnostics/rea-reference-20261203.json`.
+- A larger follow-up exhausted retained-representation capacity and could not retain/deliver its result. Saved the first investigation, reset using the supported REA operation, then narrowed the source set. No new engine or global configuration was installed/changed.
+- REA parent `ev_631a7abbc31e60ee8fdf98001d774e06af2e28e7d4d6e28f0d3328088b8a2fba`: selected `webview/index.html`, `worked-for-item-content-b4553de6eb68.js`, `local-conversation-turn-efad08593af4.js`. Bundle: `diagnostics/rea-turns-20261203.json` (ignored). Unselected sources, dynamic aliases and graph-budget omissions remain unknown. All code was parsed inertly; no reference bootstrap executed.
+- Ordinary bounded artifact reads additionally inspected manifest commands/settings, loading-shimmer CSS, the turn's import/call of the worked-for component and tool disclosure code. These are static observations, not live captures.
+
+## Confirmed decisions and current changes
+
+| Reference observation | Implementation / acceptance |
+| --- | --- |
+| `webview/index.html` startup centers a logo silhouette and moves a 112-degree highlight over 2.2s, cubic-bezier(.4,0,.2,1); reduced motion disables animation | Replaced our invented blue bars with existing project logo asset and measured sweep. No substantial reference bundle copied. Geometry uses the existing asset, so exact silhouette equality remains unverified. |
+| Shared loading CSS uses a 2s, 48-step text shimmer, background positions -100% to 250%, 50% highlight width | Replaced three-dot indicator with a stable text-only label; disabled during waiting/stopping, reduced motion and forced colors. Exact IDE phase placement still requires side-by-side runtime inspection. |
+| Local turn imports worked-for component; labels distinguish Working, elapsed Working for, Worked for, You stopped / You stopped after | Native start time drives elapsed label. One-second updates only while owned work is active and view visible. Recorded interrupted turns preserve the stop label. |
+| Reference manifest includes queue/steer/**interrupt**, three Enter behaviors, review delivery, locale and TODO CodeLens | Our existing two follow-up modes and Enter behavior are not complete parity. TODO CodeLens conflicts with preserved project review policy and remains excluded pending explicit scope change. |
+| Disclosure component animates measured height/opacity and handles running expansion | Our native details expansion remains different; no false animation match claimed. |
+
+## Remaining functional acceptance matrix
+
+| Area | Existing implementation | Remaining difference/check |
+| --- | --- | --- |
+| Login/startup | independent runtime login, account state, failure exit, centered loader | Fresh account/browser acceptance and timed reference capture |
+| Transcript | project groups, history, local images/gallery, Markdown, activity and file cards | Animated disclosure, streaming text transition, all rich artifacts/actions, cross-client active reconnection |
+| Composer | attachments, model/effort, permissions, Code/Plan, slash and workspace mentions | Full mention/command catalog, interrupt follow-up, multiline-specific Enter, complete menu parity |
+| Approval | native prompts, auto-review, full/custom/named profiles | Inline prompt presentation and full session permission semantics |
+| Voice | dictation adapter | Physical microphone and realtime voice acceptance |
+| Settings | own settings, runtime configuration and management projections | Full Plugins/MCP/Apps installation and every original preference |
+| Execution | local Windows runtime, streaming/stop, queued follow-ups and basic recovery | Remote/WSL/cloud environment; user previously deferred these tests |
+| Review | immutable before/after snapshots and read-only views | Complete live edit-to-auto-review acceptance; Undo/apply controls intentionally absent under current project rules |
+
+Keep the official fallback installed. Passing unit tests does not satisfy this matrix. Next action is install the coherent motion update, test in the user's existing IDE, then compare remaining states against the same reference version; do not relabel this audit as exhaustive semantic analysis.
+## Screenshot comparison — 2026-12-11
+
+User supplied matching-chat screenshots confirm unresolved transcript differences. Interactive question replies were displayed as raw transport JSON; 0.8.5 normalizes only validated complete envelopes to readable question/answer text. Reference exposes expandable chronological activity; our completed commentary is folded and native details has no measured collapse animation. The reference screenshot also shows a usage-limit error that our loaded history does not currently preserve as a dedicated turn error. Sending/streaming/thinking timing has not been recorded under matched input and scale. None of those states is accepted as identical. Full audit remains open; keep fallback installed.

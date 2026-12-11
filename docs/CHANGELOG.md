@@ -152,3 +152,16 @@
 
 - Added an original connection animation while the chat initializes, sign-in launch feedback, and stable Sending/Working indicators during chat requests. Indicators respect reduced motion. Startup exits on success or failure.
 - All 123 tests passed, including the webview lifecycle test. Inspected and updated the 47-file Graphify source scope. This scope does not establish visual behavior. Built and installed releases/code-review-usage-0.8.3-chat-progress.vsix in Antigravity IDE. Live animation checks after reload remain pending. Review batch: chat-progress-083.
+## 0.8.4 preview — 2026-12-03
+
+- Re-audited installed official 26.1120.50957 artifacts using REA with retained evidence, identity and coverage limits recorded in docs/codex-feature-parity.md. A larger analysis hit representation capacity; saved evidence and used a narrower supported pass. This is not a completed all-feature audit.
+- Replaced invented startup bars/dots with the existing logo silhouette and artifact-measured 2.2s sheen / 2s text shimmer. Single active work status lives in the transcript; native elapsed time, interrupted labels, pending-input/stopping suppression, hidden-view timer pause, reduced motion and forced colors are handled. Failed interruption restores the active state.
+- Preserved project grouping, native top toolbar and read-only review semantics. Review batches: reference-motion-084-20261203 and reference-motion-version-084-20261203. Graphify source scope is maintained extension/tools only, not reference runtime behavior.
+- Validation/build/install and actual IDE acceptance recorded below when complete. Full parity remains in progress.
+- Follow-up acceptance on 2026-12-04: installation succeeded with scoped elevated CLI permissions. Reloaded the existing project IDE; loaded resource URI confirmed 0.8.4. Native screenshots showed centered startup logo, project groups, external-writer lock with composer hidden, Retry retaining the lock, and a new no-tools chat reaching UI_SMOKE_OK then returning to Send. One model inference was used. Exact animation timing and all-feature parity were not established.
+
+## 0.8.5 preview — 2026-12-11
+
+- Normalize validated interactive-question reply envelopes into readable question/answer text, fixing raw JSON and internal question IDs in user bubbles. Malformed envelopes and quoted examples remain unchanged; text stays inert.
+- Continued from the uncommitted 0.8.4 motion work. Captured separate before snapshots in transcript-replies-085-20261211; existing 0.8.4 snapshots remain preserved. No complete parity claim: sending transitions, measured activity disclosure, streaming effects, rich errors and the remaining functional matrix still require work.
+- Validation: 126/126 tests and git diff --check passed; updated the 47-file Graphify source scope. Built and installed releases/code-review-usage-0.8.5-transcript-replies.vsix successfully. Existing project IDE was located, but UI capture reported minimized; 0.8.5 post-reload visual acceptance remains pending. Reference screenshots and prior 0.8.4 live acceptance are distinct from this check.

@@ -6,6 +6,34 @@ const { CodexRPC } = require('../rpc-client');
 const { ChatService, visibleItem } = require('../chat-service');
 const { groupProjectThreads } = require('../desktop-projects');
 const { resolveRuntime } = require('../runtime');
+
+test('interactive reply history displays question and answer without transport identifiers', () => {
+  const project = text => visibleItem({ id: 'reply', type: 'userMessage', content: [{ type: 'text', text }] }).text;
+  const envelope = '<send_user_message_question_reply>\n' + JSON.stringify([{ questionItemId: 'internal-id', question: 'Ready?', answer: 'Yes' }]) + '\n</send_user_message_question_reply>';
+  assert.equal(project(envelope), 'Ready?\n\nYes');
+  for (const source of ['Example:\n' + envelope, '<send_user_message_question_reply>bad</send_user_message_question_reply>', '<send_user_message_question_reply>[{"answer":"yes"}]</send_user_message_question_reply>']) assert.equal(project(source), source);
+  assert.equal(project(envelope.replace('Yes', '<img onerror=alert(1)>')), 'Ready?\n\n<img onerror=alert(1)>');
+});
+
+test('live progress tracks native turn time and pending input and recovers from failed interruption', async () => {
+  let answer;
+  const service = new ChatService({ approve: () => new Promise(resolve => { answer = resolve; }) });
+  service.thread = { id: 'progress' };
+  service.rpc = { respond() {}, close() {} };
+  service.notification({ method: 'turn/started', params: { threadId: 'progress', turn: { id: 'turn', status: 'inProgress', startedAt: 100 } } });
+  assert.equal(service.snapshot().turnStartedAt, 100);
+  const waiting = service.serverRequest({ id: 1, method: 'item/commandExecution/requestApproval', params: { threadId: 'progress', turnId: 'turn' } });
+  assert.equal(service.snapshot().waitingForInput, true);
+  answer('decline'); await waiting;
+  assert.equal(service.snapshot().waitingForInput, false);
+  service.call = async () => { throw Error('interruption failed'); };
+  await assert.rejects(service.stop(), /interruption failed/);
+  assert.equal(service.snapshot().stopping, false);
+  service.notification({ method: 'turn/completed', params: { threadId: 'progress', turn: { id: 'turn', status: 'interrupted' } } });
+  assert.equal(service.snapshot().turnStartedAt, null);
+  assert.equal(service.snapshot().busy, false);
+  service.dispose();
+});
 test('desktop membership joins both chats across different cwd without widening workspace scope', () => {
   const threads = [{ id: 'a', cwd: 'F:/main', name: 'A' }, { id: 'b', cwd: 'F:/old', name: 'B' }, { id: 'c', cwd: 'F:/other', name: 'C' }];
   const meta = { projects: [{ id: 'p', name: 'Named project', roots: ['F:/main'] }], assignments: new Map([['a', 'p'], ['b', 'p']]) };

@@ -14,11 +14,32 @@ function notice(message, error = false) { $('notice').textContent = message; $('
 function button(text, callback, className = '') { const b = document.createElement('button'); b.textContent = text; b.className = className; b.addEventListener('click', callback); return b; }
 function resize() { $('input').style.height = 'auto'; $('input').style.height = Math.min(200, Math.max(44, $('input').scrollHeight)) + 'px'; }
 function editingBlocked(value = state) { return !!(value.externalActive || value.availabilityUnknown); }
-function renderTurnProgress() {
-  const label = state.busy && !editingBlocked() ? 'Working…' : sending ? 'Sending…' : '';
-  $('turn-progress').hidden = !label;
-  if ($('turn-progress-label').textContent !== label) $('turn-progress-label').textContent = label;
+let progressTimer;
+const progressElement = $('turn-progress');
+function runningLabel(items = []) {
+  if (state.stopping) return 'Stopping';
+  if (state.waitingForInput) return 'Waiting for your response';
+  const started = items.find(item => Number.isFinite(item.turnStartedAt))?.turnStartedAt ?? state.turnStartedAt;
+  const elapsed = Number.isFinite(started) ? Math.max(0, Date.now() - started * 1000) : null;
+  return elapsed != null && elapsed >= 1000 ? 'Working for ' + formatElapsed(elapsed) : 'Working';
 }
+function renderTurnProgress() {
+  const running = state.busy && !editingBlocked();
+  const label = running ? runningLabel() : sending ? 'Working' : '';
+  const active = [...activities.values()].find(activity => activity.working);
+  $('turn-progress').hidden = !label || !!active || screen !== 'chat';
+  $('turn-progress-label').textContent = label;
+  $('turn-progress-label').classList.toggle('status-shimmer', !!label && !state.waitingForInput && !state.stopping);
+  for (const activity of activities.values()) if (activity.working) {
+    activity.label.textContent = runningLabel(activity.items);
+    activity.label.classList.toggle('status-shimmer', !state.waitingForInput && !state.stopping);
+  }
+  const ticking = running && !document.hidden;
+  if (ticking && !progressTimer) progressTimer = setInterval(renderTurnProgress, 1000);
+  if (!ticking && progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+}
+document.addEventListener('visibilitychange', () => { document.body.classList.toggle('motion-paused', document.hidden); renderTurnProgress(); });
+window.addEventListener('pagehide', () => { clearInterval(progressTimer); progressTimer = null; });
 function setScreen(next) { screen = next; document.body.classList.toggle('conversation', screen === 'chat'); $('projects').hidden = screen !== 'home'; $('messages').hidden = screen !== 'chat'; $('back').hidden = screen !== 'chat'; $('thread-menu').hidden = screen !== 'chat' || !state.thread; $('heading').textContent = screen === 'chat' ? state.thread?.name || 'New chat' : ''; $('chat-header').hidden = screen !== 'chat'; $('locked').hidden = screen !== 'chat' || !editingBlocked(); $('composer').hidden = screen === 'chat' && editingBlocked(); $('input').disabled = screen === 'chat' && editingBlocked(); save(); }
 function openChat(id) { wantHome = false; openingId = id; if (state.thread?.id === id) setScreen('chat'); notice('Opening chat…'); emit('open', { id }); }
 $('back').addEventListener('click', () => { wantHome = true; openingId = null; notice(''); setScreen('home'); });
@@ -241,15 +262,18 @@ function reconcile(parent, children) {
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] || null); });
   const wanted = new Set(children); for (const child of [...parent.children]) if (!wanted.has(child)) child.remove();
 }
+function formatElapsed(duration) {
+  const seconds = Math.floor(duration / 1000), minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m` : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+}
 function workLabel(items, working) {
-  if (working) return 'Working…';
+  if (working) return runningLabel(items);
   const time = items.find(i => Number.isFinite(i.turnDurationMs));
   const duration = time?.turnDurationMs;
   if (duration != null) {
-    const seconds = Math.floor(duration / 1000), minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
-    return 'Worked for ' + (hours ? `${hours}h ${minutes % 60}m` : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`);
+    return (items.some(item => item.turnStatus === 'interrupted') ? 'You stopped after ' : 'Worked for ') + formatElapsed(duration);
   }
-  return 'Work details';
+  return items.some(item => item.turnStatus === 'interrupted') ? 'You stopped' : 'Work details';
 }
 function fileSummary(items) {
   const files = new Map();
@@ -441,8 +465,11 @@ function renderMessages(next) {
     }
     let activity = activities.get(id);
     if (work.length) {
-      if (!activity) { const row = document.createElement('details'), summary = document.createElement('summary'); row.className = 'activity'; activity = { row, summary }; activities.set(id, activity); }
-      activity.summary.textContent = workLabel(entries, working); reconcile(activity.row, [activity.summary, ...work]);
+      if (!activity) { const row = document.createElement('details'), summary = document.createElement('summary'), label = document.createElement('span'); summary.append(label); row.className = 'activity'; activity = { row, summary, label }; activities.set(id, activity); }
+      activity.working = working; activity.items = entries;
+      activity.label.textContent = workLabel(entries, working);
+      activity.label.classList.toggle('status-shimmer', working && !next.waitingForInput && !next.stopping);
+      reconcile(activity.row, [activity.summary, ...work]);
     }
     const card = changeCard(group, entries);
     const timestamp = entries.find(item => Number.isFinite(item.turnStartedAt))?.turnStartedAt;
@@ -458,6 +485,7 @@ function renderMessages(next) {
     reconcile(group.row, [...divider, ...before, ...(work.length ? [activity.row] : []), ...answers, ...(card ? [card] : [])]); top.push(group.row);
   }
   for (const [id, group] of turnNodes) if (!groups.has(id)) { group.row.remove(); turnNodes.delete(id); activities.delete(id); }
+  top.push(progressElement);
   reconcile(messages, top);
   const prepended = !switched && orderKey && nextOrder.endsWith(orderKey) && orderKey !== nextOrder;
   orderKey = nextOrder;
@@ -485,7 +513,7 @@ function render(next) {
   renderGroups();
   const key = JSON.stringify(next.models);
   if (key !== modelKey) { modelKey = key; const old = $('model').value || saved.model; $('model').replaceChildren(...(next.models || []).map(m => { const o = document.createElement('option'); o.value = m.model; o.textContent = m.name; return o; })); if (next.models?.some(m => m.model === old)) $('model').value = old; else { const def = next.models?.find(m => m.isDefault); if (def) $('model').value = def.model; } efforts(); if (!restored && next.models?.find(m => m.model === $('model').value)?.efforts.includes(saved.effort)) $('effort').value = saved.effort; updateModelLabel(); }
-  setScreen(screen); renderTurnProgress(); renderMessages(next); renderQueue();
+  setScreen(screen); renderMessages(next); renderTurnProgress(); renderQueue();
   $('stop').hidden = !next.busy; $('send').disabled = dictationPhase !== 'idle' || sending || (screen === 'chat' && editingBlocked(next)) || (screen === 'home' && !!next.busy); $('send').title = next.busy ? preferences.followUp === 'steer' ? 'Steer current run' : 'Queue follow-up' : 'Send message'; $('send').setAttribute('aria-label', $('send').title); $('send').classList.toggle('queue-send', !!next.busy);
   if (!restored && next.recents?.length) { restored = true; if (saved.screen === 'chat' && saved.threadId && next.recents.some(chat => chat.id === saved.threadId)) openChat(saved.threadId); }
 }

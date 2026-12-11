@@ -4,9 +4,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{nonce}}'; style-src {{cspSource}}; img-src {{cspSource}} data:;">
 <link href="{{style}}" rel="stylesheet"><title>Codex Chat</title>
 </head><body>
-<section id="startup" role="status">
-  <span class="connection-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-  <span>Checking Codex sign-in…</span>
+<section id="startup" role="status" aria-label="Loading Codex">
+  <span class="connection-mark" aria-hidden="true"></span>
 </section>
 <header id="chat-header" class="chat-header" hidden>
   <div class="heading"><button id="back" class="icon-button" title="Back to chats" aria-label="Back to chats" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3m0 0 4-4M3 8l4 4"/></svg></button><span id="heading"></span></div>
@@ -31,7 +30,6 @@
 </section>
 <main id="messages" aria-label="Conversation" aria-live="polite" hidden></main>
 <div id="turn-progress" role="status" hidden>
-  <span class="progress-dots" aria-hidden="true"><i></i><i></i><i></i></span>
   <span id="turn-progress-label"></span>
 </div>
 <section id="queued" aria-label="Queued follow-ups" hidden></section>

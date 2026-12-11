@@ -29,14 +29,39 @@ test('startup, sign-in launch and turn progress follow the host lifecycle', () =
     assert.match(h.$('notice').textContent, /Complete sign-in/);
     h.$('input').value = 'Test';
     h.$('send').click();
-    assert.equal(h.$('turn-progress-label').textContent, 'Sending…');
+    assert.equal(h.$('turn-progress-label').textContent, 'Working');
     h.render({ busy: true });
     h.dispatch({ type: 'sent' });
-    assert.equal(h.$('turn-progress-label').textContent, 'Working…');
+    assert.equal(h.$('turn-progress-label').textContent, 'Working');
     h.render({ busy: false });
     assert.equal(h.$('turn-progress').hidden, true);
     h.$('send').click();
     h.dispatch({ type: 'error', message: 'Send failed' });
+    assert.equal(h.$('turn-progress').hidden, true);
+  } finally { h.close(); }
+});
+test('running activity has one stable shimmer, elapsed time, waiting and interrupted states', () => {
+  const h = harness(); try {
+    h.window.Date.now = () => 100000;
+    const items = [{ id: 'u', type: 'userMessage', text: 'Task', turnId: 't', turnStartedAt: 90 },
+      { id: 'r', type: 'reasoning', text: 'Progress', turnId: 't', turnStartedAt: 90, turnStatus: 'inProgress' }];
+    h.render({ thread: { id: 'one' }, busy: true, activeTurn: 't', items });
+    const label = h.window.document.querySelector('.activity summary span');
+    assert.equal(label.textContent, 'Working for 10s');
+    assert.equal(label.classList.contains('status-shimmer'), true);
+    assert.equal(h.$('turn-progress').hidden, true, 'no duplicate status below transcript');
+    h.render({ waitingForInput: true });
+    assert.equal(label.textContent, 'Waiting for your response');
+    assert.equal(label.classList.contains('status-shimmer'), false);
+    h.render({ waitingForInput: false, stopping: true });
+    assert.equal(label.textContent, 'Stopping');
+    h.render({ busy: false, stopping: false, items: items.map(item => ({ ...item, turnStatus: 'interrupted', turnDurationMs: 12000 })) });
+    assert.equal(label.textContent, 'You stopped after 12s');
+    assert.equal(label.classList.contains('status-shimmer'), false);
+    h.render({ thread: { id: 'two' }, items: [], busy: true });
+    assert.equal(h.$('turn-progress').parentElement, h.$('messages'));
+    assert.equal(h.$('turn-progress').hidden, false, 'progress survives switching chats');
+    h.render({ externalActive: true });
     assert.equal(h.$('turn-progress').hidden, true);
   } finally { h.close(); }
 });
