@@ -455,7 +455,8 @@ function renderMessages(next) {
         if (['agentMessage','plan'].includes(item.type)) { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); if (item.type === 'plan') actions.append(button('Implement plan', () => emit('implementPlan',{itemId:item.id,model:$('model').value,effort:$('effort').value,mode:$('permissions').value}),'implement-plan')); row.append(actions); }
       }
       if (item.type === 'userMessage') mountHistoryImages(node, item);
-      if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'} · ${item.status || ''}`;
+      if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'}${item.status ? ' · ' + item.status : ''}`;
+      if (tool) node.row.dataset.toolType = item.type;
       if (node.value !== item.text) { node.value = item.text; node.text.replaceChildren(); if (['agentMessage','plan'].includes(item.type)) markdown(node.text, item.text); else node.text.textContent = item.text; }
       const commentary = item.type === 'agentMessage' && item.phase === 'commentary';
       node.row.classList.toggle('commentary', commentary);
@@ -469,7 +470,29 @@ function renderMessages(next) {
       activity.working = working; activity.items = entries;
       activity.label.textContent = workLabel(entries, working);
       activity.label.classList.toggle('status-shimmer', working && !next.waitingForInput && !next.stopping);
-      reconcile(activity.row, [activity.summary, ...work]);
+      // Summarize consecutive tool events between narration blocks. Keep the
+      // underlying recorded rows accessible on expansion, with stable nodes.
+      activity.runs ||= new Map();
+      const timeline = []; const usedRuns = new Set();
+      for (let index = 0; index < work.length;) {
+        if (!work[index].classList.contains('tool-row')) { timeline.push(work[index++]); continue; }
+        const rows = [];
+        while (index < work.length && work[index].classList.contains('tool-row')) rows.push(work[index++]);
+        const key = rows[0]; usedRuns.add(key);
+        let run = activity.runs.get(key);
+        if (!run) { const row = document.createElement('details'), summary = document.createElement('summary'); row.className = 'tool-run'; run = { row, summary }; activity.runs.set(key, run); }
+        const types = new Set(rows.map(row => row.dataset.toolType));
+        const labels = [];
+        if (types.has('fileChange')) labels.push('Edited files');
+        if (types.has('commandExecution')) labels.push(labels.length ? 'ran commands' : 'Ran commands');
+        if (types.has('mcpToolCall')) labels.push(labels.length ? 'used tools' : 'Used tools');
+        if (!labels.length) labels.push(types.has('reasoning') ? 'Thought' : 'Activity');
+        const title = labels.join(', ');
+        if (run.summary.textContent !== title) run.summary.textContent = title;
+        reconcile(run.row, [run.summary, ...rows]); timeline.push(run.row);
+      }
+      for (const key of activity.runs.keys()) if (!usedRuns.has(key)) activity.runs.delete(key);
+      reconcile(activity.row, [activity.summary, ...timeline]);
     }
     const card = changeCard(group, entries);
     const timestamp = entries.find(item => Number.isFinite(item.turnStartedAt))?.turnStartedAt;

@@ -53,7 +53,7 @@ nav { gap: 2px; flex-shrink: 0; }
 .chat-more { opacity: 0; padding: 2px 7px; }
 .chat-entry:hover .chat-more, .chat-more:focus-visible { opacity: 1; }
 .view-all { color: var(--vscode-descriptionForeground); padding-left: 7px; }
-.watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; opacity: .13; pointer-events: none; }
+.watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 44px; height: 44px; stroke-width: 3.4; opacity: .2; pointer-events: none; }
 #messages { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 7px 20px; }
 .message { overflow-wrap: anywhere; line-height: 1.75; margin: 0 0 22px; }
 .message.userMessage { background: var(--vscode-editorWidget-background, #242424); border-radius: 22px; padding: 13px 18px; margin-left: auto; max-width: 84%; white-space: pre-wrap; }
@@ -178,11 +178,19 @@ body.vscode-light .permissions-menu small, body.vscode-light .permissions-headin
 .message-actions { margin-top: 5px; opacity: 0; height: 22px; }
 .message:hover > .message-actions, .message:focus-within > .message-actions { opacity: 1; }
 .activity { margin: 8px 0 22px; font-size: 12px; color: #999; }
-.activity > summary { display: flex; align-items: center; gap: 8px; list-style: none; padding: 5px 0; }
+.activity > summary { display: inline-flex; align-items: center; gap: 5px; list-style: none; padding: 0; border-radius: 5px; }
 .activity > summary::-webkit-details-marker { display: none; }
 .activity > summary::after { content: '›'; font-size: 18px; line-height: 1; }
 .activity[open] > summary::after { transform: rotate(90deg); }
-.activity > .commentary { color: #b0b0b0; padding: 10px 0 0 12px; border-left: 1px solid #383838; }
+.activity > .commentary { color: var(--vscode-foreground, #ccc); padding: 0; border: 0; margin: 16px 0; }
+.activity > summary:focus { outline: none; }
+.activity > summary:focus-visible { outline: 2px solid var(--vscode-focusBorder, #007fd4); outline-offset: 1px; }
+.tool-run { margin: 18px 0; font-size: 12px; color: var(--vscode-descriptionForeground, #999); }
+.tool-run > summary { display: flex; gap: 8px; align-items: center; cursor: pointer; list-style: none; padding: 0; }
+.tool-run > summary::-webkit-details-marker { display: none; }
+.tool-run > summary::before { content: '›_'; font: 9px/11px monospace; border: 1px solid currentColor; border-radius: 3px; width: 12px; height: 12px; text-align: center; }
+.tool-run .tool-row { border: 0; border-left: 1px solid var(--vscode-panel-border, #333); border-radius: 0; margin: 8px 0 8px 6px; padding: 4px 10px; }
+.tool-run .tool-row > summary { font-size: 11px; }
 .activity > .commentary .message-actions { display: none; }
 .change-card { border: 1px solid #333; border-radius: 14px; background: #242424; overflow: hidden; margin: 14px 0 30px; }
 .change-card-heading { display: flex; align-items: center; gap: 10px; padding: 12px; }

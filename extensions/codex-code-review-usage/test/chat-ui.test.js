@@ -14,6 +14,29 @@ function harness(saved = {}) {
   const dispatch = data => window.dispatchEvent(new window.MessageEvent('message', { data }));
   return { window, posted, state, dispatch, persisted: () => persisted, $: id => window.document.getElementById(id), render: patch => { Object.assign(state, patch); dispatch({ type: 'state', state: structuredClone(state) }); }, close: () => window.close() };
 }
+test('consecutive tools are summarized between narration and preserve expansion during updates', () => {
+  const h = harness(); try {
+    const items = [
+      { id: 'u', type: 'userMessage', text: 'Task', turnId: 't' },
+      { id: 'c1', type: 'agentMessage', phase: 'commentary', text: 'Checking', turnId: 't' },
+      { id: 'cmd', type: 'commandExecution', text: 'test', status: 'completed', turnId: 't' },
+      { id: 'think', type: 'reasoning', text: 'Reasoning', turnId: 't' },
+      { id: 'c2', type: 'agentMessage', phase: 'commentary', text: 'Editing', turnId: 't' },
+      { id: 'file', type: 'fileChange', text: 'diff', turnId: 't' },
+      { id: 'a', type: 'agentMessage', phase: 'final_answer', text: 'Done', turnId: 't' }
+    ];
+    h.render({ thread: { id: 'one' }, items });
+    const runs = h.window.document.querySelectorAll('.tool-run');
+    assert.equal(runs.length, 2);
+    assert.equal(runs[0].querySelector('summary').textContent, 'Ran commands');
+    assert.equal(runs[0].querySelectorAll('.tool-row').length, 2);
+    assert.equal(runs[1].querySelector('summary').textContent, 'Edited files');
+    runs[0].open = true; h.render({ items: [...items] });
+    assert.equal(h.window.document.querySelector('.tool-run'), runs[0]);
+    assert.equal(runs[0].open, true);
+    assert.equal(h.window.document.querySelector('.activity > .commentary').textContent.includes('Checking'), true);
+  } finally { h.close(); }
+});
 test('startup, sign-in launch and turn progress follow the host lifecycle', () => {
   const h = harness(); try {
     assert.equal(h.$('startup').hidden, false);
