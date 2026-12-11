@@ -108,7 +108,13 @@ function send(opposite = false) {
   emit('send', { text: pendingText, model: $('model').value, effort: $('effort').value, mode: $('permissions').value, collaboration: state.collaborationMode || 'default', context: $('context').checked, newThread, followUp: opposite ? preferences.followUp === 'steer' ? 'queue' : 'steer' : preferences.followUp });
 }
 $('send').addEventListener('click', () => send());
-$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing && (preferences.sendShortcut !== 'ctrl-enter' || e.ctrlKey || e.metaKey)) { e.preventDefault(); send(!!state.busy && (e.ctrlKey || e.metaKey)); } });
+$('input').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.altKey || e.isComposing) return;
+  const modified = e.ctrlKey || e.metaKey;
+  const requireModifier = ['ctrl-enter', 'cmdAlways'].includes(preferences.sendShortcut) || preferences.sendShortcut === 'cmdIfMultiline' && /\r?\n/.test($('input').value);
+  const opposite = !!state.busy && modified && e.shiftKey;
+  if (opposite || !e.shiftKey && (!requireModifier || modified)) { e.preventDefault(); send(opposite); }
+});
 $('input').addEventListener('paste', e => {
   const file = [...(e.clipboardData?.items || [])].find(item => item.kind === 'file' && /^image\/(png|jpeg|gif|webp)$/.test(item.type))?.getAsFile();
   if (!file) return;
@@ -445,13 +451,14 @@ function renderMessages(next) {
     const latestProgress = working && !hasAnswer ? entries.filter(item => item.type === 'agentMessage' && item.phase === 'commentary').at(-1) : null;
     const before = [], work = [], answers = [];
     for (const item of entries) {
-      const tool = !['userMessage', 'agentMessage', 'plan'].includes(item.type);
+      const tool = !['userMessage', 'agentMessage', 'plan', 'turnError'].includes(item.type);
       let node = messageNodes.get(item.id);
       if (!node) {
         const row = document.createElement(tool ? 'details' : 'article'); row.className = tool ? 'tool-row' : `message ${item.type}`;
         const label = tool ? document.createElement('summary') : null, text = document.createElement(tool ? 'pre' : 'div'); text.className = tool ? '' : 'markdown';
         if (item.type === 'plan') { const heading = document.createElement('strong'); heading.className = 'proposed-plan-heading'; heading.textContent = 'Proposed plan'; row.append(heading); }
         if (label) row.append(label); row.append(text); node = { row, label, text }; messageNodes.set(item.id, node);
+        if (item.type === 'turnError') row.setAttribute('role', 'alert');
         if (['agentMessage','plan'].includes(item.type)) { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); if (item.type === 'plan') actions.append(button('Implement plan', () => emit('implementPlan',{itemId:item.id,model:$('model').value,effort:$('effort').value,mode:$('permissions').value}),'implement-plan')); row.append(actions); }
       }
       if (item.type === 'userMessage') mountHistoryImages(node, item);

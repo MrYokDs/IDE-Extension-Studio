@@ -191,6 +191,16 @@ body.vscode-light .permissions-menu small, body.vscode-light .permissions-headin
 .tool-run > summary::before { content: '›_'; font: 9px/11px monospace; border: 1px solid currentColor; border-radius: 3px; width: 12px; height: 12px; text-align: center; }
 .tool-run .tool-row { border: 0; border-left: 1px solid var(--vscode-panel-border, #333); border-radius: 0; margin: 8px 0 8px 6px; padding: 4px 10px; }
 .tool-run .tool-row > summary { font-size: 11px; }
+.message.turnError { color: var(--vscode-descriptionForeground, #999); text-align: center; padding: 18px 24px; margin: 20px 0; }
+.message.turnError > .markdown { white-space: pre-wrap; }
+/* Native disclosure animation is progressive enhancement; older webviews keep
+   fully functional instantaneous details. No motion on restored history. */
+@supports (interpolate-size: allow-keywords) {
+  .activity, .tool-run { interpolate-size: allow-keywords; }
+  .activity::details-content, .tool-run::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size 180ms ease, opacity 180ms ease, content-visibility 180ms allow-discrete; }
+  .activity[open]::details-content, .tool-run[open]::details-content { block-size: auto; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .activity::details-content, .tool-run::details-content { transition: none; } }
 .activity > .commentary .message-actions { display: none; }
 .change-card { border: 1px solid #333; border-radius: 14px; background: #242424; overflow: hidden; margin: 14px 0 30px; }
 .change-card-heading { display: flex; align-items: center; gap: 10px; padding: 12px; }

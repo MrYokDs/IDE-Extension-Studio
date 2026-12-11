@@ -16,6 +16,7 @@ function harness(folder) {
 }
 test('client preferences persist independently while shared runtime edits use a bounded whitelist and expected version', async () => {
  const h = harness(path.resolve('fake-home')); await h.controller.savePreference('sendShortcut', 'ctrl-enter'); assert.equal(h.controller.preferences().sendShortcut, 'ctrl-enter');
+ for (const mode of ['enter','cmdIfMultiline','cmdAlways']) { await h.controller.savePreference('sendShortcut', mode); assert.equal(h.controller.preferences().sendShortcut, mode); }
  await assert.rejects(h.controller.savePreference('arbitraryKey', 'x'));
  await h.controller.writeConfig('memories.generate_memories', false); const write = h.calls.find(x => x.method === 'config/batchWrite');
  assert.equal(write.params.expectedVersion, 'v1'); assert.deepEqual(write.params.edits.map(x => x.keyPath), ['memories.generate_memories', 'memories.use_memories', 'features.memories']);

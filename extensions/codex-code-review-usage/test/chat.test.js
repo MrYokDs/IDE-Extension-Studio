@@ -7,6 +7,15 @@ const { ChatService, visibleItem } = require('../chat-service');
 const { groupProjectThreads } = require('../desktop-projects');
 const { resolveRuntime } = require('../runtime');
 
+test('native failed turn preserves a bounded user-facing error once and excludes diagnostic fields', () => {
+ const service=new ChatService(); service.thread={id:'t'}; service.busy=true;
+ const params={threadId:'t',turn:{id:'failed',status:'failed',error:{message:'Usage limit reached',stack:'private-stack',additionalDetails:'private-details'}}};
+ service.notification({method:'turn/completed',params}); service.notification({method:'turn/completed',params});
+ const errors=service.snapshot().items.filter(item=>item.type==='turnError');
+ assert.equal(errors.length,1); assert.equal(errors[0].text,'Usage limit reached');
+ assert.equal(JSON.stringify(errors).includes('private-'),false); assert.equal(service.snapshot().busy,false); service.dispose();
+});
+
 test('interactive reply history displays question and answer without transport identifiers', () => {
   const project = text => visibleItem({ id: 'reply', type: 'userMessage', content: [{ type: 'text', text }] }).text;
   const envelope = '<send_user_message_question_reply>\n' + JSON.stringify([{ questionItemId: 'internal-id', question: 'Ready?', answer: 'Yes' }]) + '\n</send_user_message_question_reply>';

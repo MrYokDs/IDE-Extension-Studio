@@ -212,6 +212,36 @@ test('dictation only inserts a draft, preserves existing input, and blocks send 
 });
 
 
+test('reference Enter modes handle multiline, modifiers, IME and opposite follow-up without dropping drafts', () => {
+ for (const [mode, text, ctrlKey, shiftKey, isComposing, expected] of [
+  ['cmdIfMultiline','one',false,false,false,true],
+  ['cmdIfMultiline','one\ntwo',false,false,false,false],
+  ['cmdIfMultiline','one\ntwo',true,false,false,true],
+  ['cmdAlways','one',false,false,false,false],
+  ['cmdAlways','one',true,false,false,true],
+  ['enter','one',false,true,false,false],
+  ['enter','one',false,false,true,false]
+ ]) {
+  const h = harness(); try {
+   h.render({ thread: { id:'one' } }); h.dispatch({type:'preferences',preferences:{sendShortcut:mode}}); h.$('input').value=text;
+   h.$('input').dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Enter',ctrlKey,shiftKey,isComposing,bubbles:true,cancelable:true}));
+   assert.equal(h.posted.some(m=>m.type==='send'),expected,mode+' '+JSON.stringify(text));
+  } finally { h.close(); }
+ }
+ const h=harness(); try {
+  h.render({thread:{id:'one'},busy:true}); h.$('input').value='Follow up';
+  h.$('input').dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
+  assert.equal(h.posted.at(-1).followUp,'steer');
+ } finally { h.close(); }
+});
+test('failed turns appear as visible inert alerts outside work details', () => {
+ const h=harness(); try {
+  h.render({thread:{id:'one'},items:[{id:'err',turnId:'t',type:'turnError',text:'Usage limit <img onerror=evil>',turnStatus:'failed'}]});
+  const alert=h.window.document.querySelector('[role="alert"]');
+  assert.equal(alert.textContent,'Usage limit <img onerror=evil>');
+  assert.equal(alert.closest('details'),null); assert.equal(alert.querySelector('img'),null);
+ } finally {h.close();}
+});
 test('saved composer preferences control send keys, follow-up steering and runtime context display', () => {
  const h = harness(); try {
   h.render({ thread: { id: 'one', name: 'Chat' }, busy: true, contextUsage: { used: 25, limit: 100 } });

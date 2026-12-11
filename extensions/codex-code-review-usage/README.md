@@ -1,8 +1,10 @@
-# Codex Code Review & Usage 0.8.6 — independent chat preview
+# Codex Code Review & Usage 0.8.7 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
 ## Conversation layout
+
+Composer Send shortcut supports Enter, Ctrl/Cmd+Enter for multiline drafts, and Ctrl/Cmd+Enter for every draft. Ctrl/Cmd+Shift+Enter reverses queue/steer for one active follow-up. Native failed-turn messages remain visible in history as text-only notices. Work disclosures animate height/opacity on compatible webviews and honor reduced motion; exact original motion parity remains under verification.
 
 The home screen contains desktop project groups, recent chats, search and View all. Clicking a chat switches to a full-height conversation and hides the project list. The header shows Back, the chat title and chat actions. Back returns to the list; sending from the home composer starts a new chat. The composer has a Work locally strip, rounded message field, attachment menu, permission selector, combined model/reasoning popover and IDE-context control. Work/tool events are collapsed into activity groups. Markdown headings, lists, bold, inline/fenced code and links render without evaluating message HTML; code and replies can be copied.
 

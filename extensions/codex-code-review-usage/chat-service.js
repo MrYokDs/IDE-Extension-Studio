@@ -47,7 +47,13 @@ function visibleItem(item, turn = {}) {
   }) : null;
   return { id: item.id, type, text: String(text).slice(0, 500000), status: item.status || '', ...(images.length ? { images } : {}), ...(item.phase ? { phase: item.phase } : {}), ...turnPresentation(turn), ...(changes ? { changes } : {}) };
 }
-const historyItems = turns => [...(turns || [])].reverse().flatMap(turn => (turn.items || []).map(item => visibleItem(item, turn)).filter(Boolean));
+function turnFailure(turn) {
+  // Persist only the user-facing message, never stacks, metadata or raw errors.
+  if (turn?.status !== 'failed' || typeof turn.id !== 'string' || typeof turn.error?.message !== 'string') return null;
+  const text = turn.error.message.trim().slice(0, 4000);
+  return text ? { id: `turn-error-${turn.id}`, type: 'turnError', text, status: 'failed', ...turnPresentation(turn) } : null;
+}
+const historyItems = turns => [...(turns || [])].reverse().flatMap(turn => [...(turn.items || []).map(item => visibleItem(item, turn)).filter(Boolean), ...[turnFailure(turn)].filter(Boolean)]);
 class ChatService extends EventEmitter {
   constructor(options = {}) { super(); this.options = options; this.disposed = false; this.thread = null; this.items = []; this.activeTurn = null; this.busy = false; this.models = []; this.account = null; this.groups = []; this.threads = new Map(); this.queue = []; this.queuePaused = false; this.navigation = 0; }
   async connect() {
@@ -310,6 +316,8 @@ class ChatService extends EventEmitter {
     if (method === 'turn/completed') {
       this.liveTurn = p.turn;
       for (const item of this.items) if (item.turnId === p.turn?.id) Object.assign(item, turnPresentation(p.turn));
+      const failure = turnFailure(p.turn);
+      if (failure && !this.items.some(item => item.id === failure.id)) this.items.push(failure);
       this.busy = false; this.activeTurn = null; this.turnStartedAt = null; if (p.turn?.status !== 'completed') this.queuePaused = true; else queueMicrotask(() => this.drainQueue());
     }
     if (method === 'item/started' || method === 'item/completed') {
