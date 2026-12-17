@@ -79,6 +79,23 @@ test('streaming updates preserve unchanged paragraph/code blocks and stop animat
   assert.equal(row.classList.contains('streaming-answer'),false);
  }finally{h.close();}
 });
+test('Markdown list numbering survives blank lines and restarts at a new list marker', () => {
+ const h = harness(); try {
+  const answer = { id: 'a', type: 'agentMessage', text: '3. **First**\n\n4. Second\n\n+ Bullet\n\n+ Another\n\n7) Third\n\n8) Fourth\n\nSeparate paragraph.\n\n1. New list' };
+  h.render({ thread: { id: 'one' }, items: [answer] });
+  const markdown = h.window.document.querySelector('.agentMessage .markdown');
+  assert.deepEqual([...markdown.children].map(block => [
+    block.tagName, block.getAttribute('start'), [...block.children].map(item => item.textContent)
+  ]), [
+    ['OL', '3', ['First', 'Second']],
+    ['UL', null, ['Bullet', 'Another']],
+    ['OL', '7', ['Third', 'Fourth']],
+    ['P', null, []],
+    ['OL', null, ['New list']]
+  ]);
+  assert.equal(markdown.querySelector('li strong').textContent, 'First');
+ } finally { h.close(); }
+});
 test('archived dialog escapes names, filters, restores listed rows and rejects stale replies', () => {
  const h=harness();try{
   h.render({});h.$('archived-open').click();const requestId=h.posted.at(-1).requestId;

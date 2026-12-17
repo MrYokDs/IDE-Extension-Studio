@@ -279,7 +279,7 @@ function markdown(parent, source) {
       const lang = document.createElement('span'); lang.textContent = pieces[i - 1]; head.append(lang, button('Copy', () => emit('copy', { text: pieces[i] })));
       const pre = document.createElement('pre'); const code = document.createElement('code'); code.textContent = pieces[i]; pre.append(code); block.append(head, pre); parent.append(block); continue;
     }
-    let paragraph = [], list = null;
+    let paragraph = [], list = null, listMarker = null;
     const flush = () => { if (paragraph.length) { const p = document.createElement('p'); inline(p, paragraph.join('\n')); parent.append(p); paragraph = []; } };
     const lines = pieces[i].split('\n');
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
@@ -294,10 +294,28 @@ function markdown(parent, source) {
         while (lineIndex + 1 < lines.length && lines[lineIndex + 1].trim() && lines[lineIndex + 1].includes('|')) addRow(body, cells(lines[++lineIndex]), 'td');
         table.append(head, body); wrap.append(table); parent.append(wrap); continue;
       }
-      const h = line.match(/^(#{1,3})\s+(.+)$/), li = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.+)$/);
+      const h = line.match(/^(#{1,3})\s+(.+)$/), li = line.match(/^\s*(?:(\d{1,9})([.)])|([-*+]))\s+(.+)$/);
       if (h) { flush(); list = null; const el = document.createElement(`h${h[1].length}`); inline(el, h[2]); parent.append(el); }
-      else if (li) { flush(); if (!list) { list = document.createElement(/^\s*\d/.test(line) ? 'ol' : 'ul'); parent.append(list); } const el = document.createElement('li'); inline(el, li[1]); list.append(el); }
-      else if (!line.trim()) { flush(); list = null; } else { list = null; paragraph.push(line); }
+      else if (li) {
+        flush();
+        const [, number, delimiter, bullet, content] = li;
+        const marker = delimiter || bullet;
+        if (!list || listMarker !== marker) {
+          list = document.createElement(number === undefined ? 'ul' : 'ol');
+          listMarker = marker;
+          if (number !== undefined && Number(number) !== 1) list.start = Number(number);
+          parent.append(list);
+        }
+        const el = document.createElement('li');
+        inline(el, content);
+        list.append(el);
+      } else if (!line.trim()) {
+        // A blank line can separate items in the same Markdown list.
+        flush();
+      } else {
+        list = null;
+        paragraph.push(line);
+      }
     }
     flush();
   }
