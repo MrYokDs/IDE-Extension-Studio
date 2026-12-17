@@ -14,15 +14,15 @@ body:has(> #startup:not([hidden])) > :not(#startup) { visibility: hidden; }
 .connection-mark::after { content: ''; position: absolute; inset-block: 0; left: 0; width: 220%; background: linear-gradient(112deg, transparent 22%, #ffffff0a 38%, #ffffff7a 49%, #ffffff14 56%, transparent 74%); animation: startup-sheen 2.2s cubic-bezier(.4,0,.2,1) infinite; }
 body.vscode-light .connection-mark { background: #0000003d; }
 #turn-progress { max-width: 800px; width: 100%; margin: 24px auto; color: var(--vscode-descriptionForeground, #aaa); }
-.status-shimmer { display: inline-block; background: var(--vscode-descriptionForeground, #999) linear-gradient(90deg, transparent, var(--vscode-foreground, #ddd) 40%, var(--vscode-foreground, #ddd) 60%, transparent); background-repeat: no-repeat; background-size: 50% 200%; background-position: -100% 0; background-clip: text; -webkit-text-fill-color: transparent; animation: status-sheen 2s steps(48,end) infinite; }
+.status-pulse::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; vertical-align: .12em; border-radius: 50%; background: currentColor; animation: status-pulse 1.2s ease-in-out infinite; }
 @keyframes startup-sheen { from { transform: translateX(-76.3636%); } to { transform: translateX(57.2727%); } }
-@keyframes status-sheen { from { background-position: -100% 0; } to { background-position: 250% 0; } }
-body.motion-paused .status-shimmer, body.motion-paused .connection-mark::after { animation-play-state: paused; }
+@keyframes status-pulse { 50% { opacity: .4; transform: scale(.75); } }
+body.motion-paused .status-pulse::before, body.motion-paused .connection-mark::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .connection-mark::after { animation: none; }
-  .status-shimmer { animation: none; background: none; -webkit-text-fill-color: currentColor; }
+  .status-pulse::before { animation: none; }
 }
-@media (forced-colors: active) { .status-shimmer { animation: none; background: none; -webkit-text-fill-color: CanvasText; } .connection-mark { background: CanvasText; } .connection-mark::after { display: none; } }
+@media (forced-colors: active) { .status-pulse::before { animation: none; } .connection-mark { background: CanvasText; } .connection-mark::after { display: none; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; padding: 14px 14px 12px; height: 100vh; display: flex; flex-direction: column; gap: 10px; overflow: hidden; color: var(--vscode-foreground); background: var(--vscode-sideBar-background); font: 14px/1.55 var(--vscode-font-family, sans-serif); }
@@ -202,12 +202,11 @@ body.vscode-light .permissions-menu small, body.vscode-light .permissions-headin
 .tool-run .tool-row > summary { font-size: 11px; }
 .message.turnError { color: var(--vscode-descriptionForeground, #999); text-align: center; padding: 18px 24px; margin: 20px 0; }
 .message.turnError > .markdown { white-space: pre-wrap; }
-.pending-send { width: 100%; max-width: 800px !important; margin-inline: auto !important; animation: prompt-enter 160ms ease-out; }
-.pending-send > .markdown { opacity: .75; }
-.streaming-answer > .markdown > :last-child { animation: answer-reveal 120ms ease-out; }
-@keyframes prompt-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes answer-reveal { from { opacity: .7; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .pending-send, .streaming-answer > .markdown > :last-child { animation: none; } }
+.pending-send { width: 100%; max-width: 800px !important; margin-inline: auto !important; animation: prompt-enter 140ms ease-out; }
+.streaming-answer > .markdown { animation: answer-reveal 140ms ease-out; }
+@keyframes prompt-enter { from { opacity: .65; transform: translateY(4px); } }
+@keyframes answer-reveal { from { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .pending-send, .streaming-answer > .markdown { animation: none; } }
 /* Native disclosure animation is progressive enhancement; older webviews keep
    fully functional instantaneous details. No motion on restored history. */
 @supports (interpolate-size: allow-keywords) {

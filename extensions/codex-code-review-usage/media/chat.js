@@ -36,12 +36,16 @@ function renderTurnProgress() {
   const running = state.busy && !editingBlocked();
   const label = running ? runningLabel() : sending ? 'Working' : '';
   const active = [...activities.values()].find(activity => activity.working);
-  $('turn-progress').hidden = !label || !!active || screen !== 'chat';
-  $('turn-progress-label').textContent = label;
-  $('turn-progress-label').classList.toggle('status-shimmer', !!label && !state.waitingForInput && !state.stopping);
+  const streaming = running && !!$('messages').querySelector('.streaming-answer');
+  const waiting = !streaming && !state.waitingForInput && !state.stopping;
+  progressElement.hidden = !label || !!active || screen !== 'chat' || (streaming && !state.waitingForInput && !state.stopping);
+  const indicator = $('turn-progress-label');
+  if (indicator.textContent !== label) indicator.textContent = label;
+  indicator.classList.toggle('status-pulse', !progressElement.hidden && waiting);
   for (const activity of activities.values()) if (activity.working) {
-    activity.label.textContent = runningLabel(activity.items);
-    activity.label.classList.toggle('status-shimmer', !state.waitingForInput && !state.stopping);
+    const activityLabel = runningLabel(activity.items);
+    if (activity.label.textContent !== activityLabel) activity.label.textContent = activityLabel;
+    activity.label.classList.toggle('status-pulse', waiting);
   }
   const ticking = running && !document.hidden;
   if (ticking && !progressTimer) progressTimer = setInterval(renderTurnProgress, 1000);
@@ -318,6 +322,13 @@ function updateMarkdown(node, source) {
   const old = [...node.children], fresh = [...next.children];
   let stable = 0;
   while (stable < old.length && stable < fresh.length && old[stable].outerHTML === fresh[stable].outerHTML) stable++;
+  const tail = old[stable], nextTail = fresh[stable];
+  if (tail?.tagName === 'P' && nextTail?.tagName === 'P' && tail.childNodes.length === 1 &&
+      nextTail.childNodes.length === 1 && tail.firstChild.nodeType === 3 && nextTail.firstChild.nodeType === 3 &&
+      nextTail.textContent.startsWith(tail.textContent)) {
+    tail.firstChild.appendData(nextTail.textContent.slice(tail.textContent.length));
+    stable++;
+  }
   reconcile(node, [...old.slice(0, stable), ...fresh.slice(stable)]);
 }
 function formatElapsed(duration) {
@@ -537,8 +548,9 @@ function renderMessages(next) {
     if (work.length) {
       if (!activity) { const row = document.createElement('details'), summary = document.createElement('summary'), label = document.createElement('span'); summary.append(label); row.className = 'activity'; activity = { row, summary, label }; activities.set(id, activity); }
       activity.working = working; activity.items = entries;
-      activity.label.textContent = workLabel(entries, working);
-      activity.label.classList.toggle('status-shimmer', working && !next.waitingForInput && !next.stopping);
+      const label = workLabel(entries, working);
+      if (activity.label.textContent !== label) activity.label.textContent = label;
+      if (!working) activity.label.classList.remove('status-pulse');
       // Summarize consecutive tool events between narration blocks. Keep the
       // underlying recorded rows accessible on expansion, with stable nodes.
       activity.runs ||= new Map();
