@@ -75,6 +75,26 @@ test('streaming updates preserve unchanged paragraph/code blocks and stop animat
   assert.equal(row.classList.contains('streaming-answer'),false);
  }finally{h.close();}
 });
+test('archived dialog escapes names, filters, restores listed rows and rejects stale replies', () => {
+ const h=harness();try{
+  h.render({});h.$('archived-open').click();const requestId=h.posted.at(-1).requestId;
+  h.dispatch({type:'archivedChats',requestId,rows:[{id:'one',name:'<img onerror=evil>'},{id:'two',name:'Second'}]});
+  assert.equal(h.$('archived-list').querySelector('img'),null);
+  h.$('archived-search').value='second';h.$('archived-search').dispatchEvent(new h.window.Event('input'));
+  assert.equal(h.$('archived-list').children.length,1);h.$('archived-list').querySelector('button').click();
+  assert.equal(h.posted.at(-1).type,'restoreArchived');assert.equal(h.posted.at(-1).id,'two');
+  h.$('archived-close').click();h.dispatch({type:'archivedChats',requestId,rows:[{id:'stale',name:'Stale'}]});
+  assert.equal(h.$('archived-dialog').hidden,true);assert.ok(!h.$('archived-list').textContent.includes('Stale'));
+ }finally{h.close();}
+});
+test('branch answer action only becomes available for settled native turns', () => {
+ const h=harness();try{
+  const answer={id:'answer',type:'agentMessage',text:'Done',turnId:'t',turnStatus:'inProgress'};
+  h.render({thread:{id:'one'},items:[answer],busy:true});const branch=h.window.document.querySelector('.branch-message');assert.equal(branch.disabled,true);
+  h.render({busy:false,items:[{...answer,turnStatus:'completed'}]});assert.equal(branch.disabled,false);branch.click();
+  assert.equal(h.posted.at(-1).type,'branchChat');assert.equal(h.posted.at(-1).turnId,'t');
+ }finally{h.close();}
+});
 test('startup, sign-in launch and turn progress follow the host lifecycle', () => {
   const h = harness(); try {
     assert.equal(h.$('startup').hidden, false);

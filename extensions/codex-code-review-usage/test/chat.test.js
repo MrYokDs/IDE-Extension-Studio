@@ -7,6 +7,27 @@ const { ChatService, visibleItem } = require('../chat-service');
 const { groupProjectThreads } = require('../desktop-projects');
 const { resolveRuntime } = require('../runtime');
 
+test('branching validates source scope and completed turn, uses read-only fork without inference', async () => {
+ const service=new ChatService({trusted:()=>true,workspaceFolders:()=>['F:/project']});const calls=[];
+ service.thread={id:'source'};service.threads.set('source',{id:'source',cwd:'F:/project'});
+ service.items=[{id:'answer',turnId:'done',turnStatus:'completed'}];
+ service.call=async(method,params)=>{calls.push({method,params});return {thread:{id:'fork',cwd:'F:/project'}};};
+ service.openThread=async id=>{assert.equal(id,'fork');};service.refreshThreads=async()=>{};
+ await assert.rejects(service.branch('source','running'),/completed turn/);
+ await service.branch('source','done');assert.equal(calls.length,1);assert.equal(calls[0].method,'thread/fork');
+ assert.equal(calls[0].params.sandbox,'read-only');assert.equal(calls[0].params.lastTurnId,'done');
+ service.threads.set('outside',{id:'outside',cwd:'F:/other'});await assert.rejects(service.branch('outside'),/working folder/);
+ service.busy=true;await assert.rejects(service.branch('source','done'),/finish/);service.dispose();
+});
+test('archived listing paginates and restore accepts only current-account listed IDs without inference', async () => {
+ const service=new ChatService({trusted:()=>true});service.account={type:'chatgpt',email:'fixture@example.invalid'};
+ const calls=[];service.call=async(method,params)=>{calls.push({method,params});if(method==='thread/list')return params.cursor?{data:[{id:'b',name:'Second'}]}:{data:[{id:'a',name:'<unsafe>'}],nextCursor:'next'};return {};};service.refreshThreads=async()=>{};
+ assert.equal((await service.archivedChats()).length,2);assert.equal(calls[0].params.currentAccountOnly,true);
+ await assert.rejects(service.restoreArchived('forged'),/Refresh/);await service.restoreArchived('a');
+ assert.equal(calls.at(-1).method,'thread/unarchive');assert.equal(calls.some(c=>c.method==='turn/start'),false);
+ service.account={...service.account};await assert.rejects(service.restoreArchived('b'),/Refresh/);service.dispose();
+});
+
 test('interrupt follow-up waits for matching completion; manual Stop and failure keep queue paused', async () => {
  const create=()=>{
   const service=new ChatService({trusted:()=>true}); service.thread={id:'chat'};service.activeTurn='turn';service.busy=true;

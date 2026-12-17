@@ -1,4 +1,13 @@
 :root { color-scheme: dark light; }
+#archived-dialog { position: fixed; inset: 10% 5%; z-index: 90; display: flex; flex-direction: column; padding: 18px; border: 1px solid var(--vscode-panel-border,#444); border-radius: 18px; background: var(--vscode-editorWidget-background,#252525); box-shadow: 0 12px 48px #0008; }
+.archived-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+#archived-search { width: 100%; padding: 8px; }
+#archived-list { overflow: auto; min-height: 0; }
+#archived-list > div { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--vscode-panel-border,#444); }
+#archived-list span { flex: 1; overflow-wrap: anywhere; }
+#archived-list button { flex-shrink: 0; }
+#archived-status { color: var(--vscode-descriptionForeground,#aaa); }
+.branch-message { font-size: 17px; line-height: 20px; }
 #startup { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; color: var(--vscode-descriptionForeground, #aaa); }
 body:has(> #startup:not([hidden])) > :not(#startup) { visibility: hidden; }
 .connection-mark { position: relative; width: 44px; height: 44px; background: #ffffffad; mask: url('chatgpt.svg') center / contain no-repeat; }

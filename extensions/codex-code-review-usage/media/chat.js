@@ -60,6 +60,34 @@ function toolbarAction(action) {
 }
 $('retry').addEventListener('click', () => { if (state.thread) openChat(state.thread.id); });
 $('thread-menu').addEventListener('click', () => { if (state.thread) emit('threadMenu', { id: state.thread.id }); });
+let archivedRequest = 0, archivedRows = [], archivedRestoring = false;
+function renderArchived() {
+  const query = $('archived-search').value.toLocaleLowerCase();
+  const rows = archivedRows.filter(row => row.name.toLocaleLowerCase().includes(query));
+  $('archived-list').replaceChildren(...rows.map(row => {
+    const line = document.createElement('div'), label = document.createElement('span'); label.textContent = row.name;
+    const restore = button('Restore', () => { archivedRestoring = true; $('archived-status').textContent = 'Restoring…'; renderArchived(); emit('restoreArchived', {id:row.id,requestId:++archivedRequest}); });
+    restore.disabled = archivedRestoring; line.append(label, restore); return line;
+  }));
+  if (!archivedRestoring) $('archived-status').textContent = rows.length ? '' : 'No archived chats found.';
+}
+$('archived-open').addEventListener('click', () => {
+  $('settings-menu').hidden=true; $('archived-dialog').hidden=false; archivedRows=[]; archivedRestoring=false;
+  $('archived-list').replaceChildren(); $('archived-status').textContent='Loading…'; $('archived-search').value=''; $('archived-search').focus();
+  emit('archivedChats',{requestId:++archivedRequest});
+});
+function closeArchived() { $('archived-dialog').hidden=true; archivedRequest++; if (!$('composer').hidden) $('input').focus(); else if (!$('back').hidden) $('back').focus(); }
+$('archived-close').addEventListener('click',closeArchived);
+$('archived-search').addEventListener('input',renderArchived);
+$('archived-dialog').addEventListener('keydown',event=>{
+  if(event.key==='Escape'){event.preventDefault();closeArchived();}
+  if(event.key==='Tab'){
+    const controls=[...$('archived-dialog').querySelectorAll('button:not(:disabled), input')];
+    const first=controls[0],last=controls.at(-1);
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+  }
+});
 for (const type of ['login', 'stop']) $(type).addEventListener('click', () => emit(type));
 $('search').addEventListener('input', () => { groupsKey = ''; renderGroups(); });
 $('attach').addEventListener('click', () => { $('attach-menu').hidden = !$('attach-menu').hidden; $('model-menu').hidden = true; $('permissions-menu').hidden = true; });
@@ -486,6 +514,15 @@ function renderMessages(next) {
         if (['agentMessage','plan'].includes(item.type)) { const actions = document.createElement('div'); actions.className = 'message-actions'; actions.append(button('Copy', () => emit('copy', { text: node.value || '' }))); if (item.type === 'plan') actions.append(button('Implement plan', () => emit('implementPlan',{itemId:item.id,model:$('model').value,effort:$('effort').value,mode:$('permissions').value}),'implement-plan')); row.append(actions); }
       }
       if (item.type === 'userMessage') mountHistoryImages(node, item);
+      if (item.type === 'agentMessage') {
+        if (!node.branch) {
+          node.branch=button('⑂',()=>emit('branchChat',{threadId:state.thread?.id,turnId:node.turnId}),'branch-message');
+          node.branch.title='Branch in new chat'; node.branch.setAttribute('aria-label','Branch in new chat');
+          node.row.querySelector('.message-actions').append(node.branch);
+        }
+        node.turnId=item.turnId;
+        node.branch.disabled=!!next.busy || !!next.queue?.length || !item.turnId || !['completed','failed','interrupted'].includes(item.turnStatus);
+      }
       if (node.label) node.label.textContent = `${({ commandExecution: 'Command', fileChange: 'Edited files', reasoning: 'Thinking', mcpToolCall: 'Tool', plan: 'Plan' })[item.type] || 'Activity'}${item.status ? ' · ' + item.status : ''}`;
       if (tool) node.row.dataset.toolType = item.type;
       if (node.value !== item.text) { node.value = item.text; if (['agentMessage','plan'].includes(item.type)) updateMarkdown(node.text, item.text); else node.text.textContent = item.text; }
@@ -579,6 +616,7 @@ function renderAttachments(items) {
   for (const item of items) { const row = document.createElement('div'); row.className = 'attachment'; if (item.kind === 'image' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.preview || '')) { const image = document.createElement('img'); image.src = item.preview; image.alt = item.label; row.append(image); } const label = document.createElement('span'); label.textContent = item.label; row.append(label, button('×', () => emit('detach', { id: item.id }))); target.append(row); }
 }
 window.addEventListener('message', ({ data }) => {
+  if(data.type==='archivedChats' && data.requestId===archivedRequest && !$('archived-dialog').hidden){archivedRows=(data.rows||[]).filter(row=>typeof row.id==='string'&&typeof row.name==='string');archivedRestoring=false;renderArchived();}
   if (data.type === 'startupComplete') $('startup').hidden = true;
   if (data.type === 'loginLaunching') {
     $('login').disabled = data.active;
@@ -606,7 +644,7 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'mentionResults' && data.requestId === completionRequest) renderCompletions(data.items || [],'mention');
   if (data.type === 'recovery') { $('recovery').hidden = !data.count; $('recovery-label').textContent = `${data.count || 0} queued messages can be recovered. Restored messages stay paused.`; }
   if (data.type === 'historyImage') receiveHistoryImage(data);
-  if (data.type === 'error') { clearPendingEcho(); sending = false; renderTurnProgress(); openingId = null; $('send').disabled = screen === 'chat' && editingBlocked(); notice(data.message, true); }
+  if (data.type === 'error') { if(!$('archived-dialog').hidden){archivedRestoring=false;renderArchived();$('archived-status').textContent=data.message;} clearPendingEcho(); sending = false; renderTurnProgress(); openingId = null; $('send').disabled = screen === 'chat' && editingBlocked(); notice(data.message, true); }
   if (data.type === 'notice') notice(data.message);
   if (data.type === 'home') { wantHome = true; setScreen('home'); }
   if (data.type === 'sent') { if (data.queued || data.localCommand) clearPendingEcho(); sending = false; renderTurnProgress(); if ($('input').value === pendingText) $('input').value = ''; pendingText = ''; if (data.queued) notice('Follow-up queued.'); else if (!data.localCommand) setScreen('chat'); closeCompletions(); resize(); save(); $('send').disabled = screen === 'chat' && editingBlocked(); }

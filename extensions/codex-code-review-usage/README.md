@@ -1,4 +1,4 @@
-# Codex Code Review & Usage 0.8.8 — independent chat preview
+# Codex Code Review & Usage 0.8.9 — independent chat preview
 
 Open **Codex Chat: Open** from the command palette. This independently authored sidebar uses an independently installed Codex runtime (desktop app, native CLI on PATH, or application-scoped `codexChat.executable`). `openai.chatgpt` is not a dependency. The runtime must remain installed separately.
 
@@ -9,6 +9,8 @@ Composer Send shortcut supports Enter, Ctrl/Cmd+Enter for multiline drafts, and 
 The home screen contains desktop project groups, recent chats, search and View all. Clicking a chat switches to a full-height conversation and hides the project list. The header shows Back, the chat title and chat actions. Back returns to the list; sending from the home composer starts a new chat. The composer has a Work locally strip, rounded message field, attachment menu, permission selector, combined model/reasoning popover and IDE-context control. Work/tool events are collapsed into activity groups. Markdown headings, lists, bold, inline/fenced code and links render without evaluating message HTML; code and replies can be copied.
 
 ## Chat and account features
+
+Use **Branch in new chat** below a completed answer, or **Branch chat** in chat actions, to create a separate native branch within the open working folder. This copies through the selected completed turn without generating a model response. **Archived chats** in the settings menu lists current-account archived history and restores selected entries; it does not permanently delete history.
 
 Read local history ten turns at a time; Load earlier messages keeps the reading position. Named project groups join native project records with host-scoped legacy thread memberships. Desktop metadata is read-only and internal-format compatibility can change. Without matching metadata, folder groups are explicitly inferred. Text streaming, Stop and new/existing chats use Codex app-server. Choosing a model in this built-in chat updates the Usage status-bar model label; account quota remains shared, not measured per model. Existing sign-in is reused; browser ChatGPT login and confirmed shared-runtime sign-out are available. Sign-out can affect other clients using that runtime. Sending is restricted to trusted open workspace folders. Runtime-reported external ownership is explained without issuing a force/takeover operation.
 

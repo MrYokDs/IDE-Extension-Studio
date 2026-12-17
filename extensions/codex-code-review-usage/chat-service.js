@@ -158,6 +158,43 @@ class ChatService extends EventEmitter {
     if (this.busy || this.queue.length || !this.threads.has(id)) throw Error('Stop the task and clear queued follow-ups before archiving.');
     await this.call('thread/archive', { threadId: id }); if (this.thread?.id === id) await this.newChat(); await this.refreshThreads();
   }
+  assertIdleManagement() {
+    if (!this.options.trusted?.() || this.busy || this.sendingTurn || this.queue.length) throw Error('Trust the workspace and finish the current task/queue first.');
+  }
+  async branch(id, lastTurnId) {
+    this.assertIdleManagement();
+    const source = this.threads.get(id);
+    const same = (a,b) => process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
+    if (!source?.cwd || !(this.options.workspaceFolders?.() || []).some(folder => same(folder, source.cwd))) throw Error('Open the source chat working folder before branching.');
+    if (lastTurnId != null && (id !== this.thread?.id || !this.items.some(item => item.turnId === lastTurnId && ['completed','interrupted','failed'].includes(item.turnStatus)))) throw Error('Choose a completed turn in the current chat.');
+    const result = await this.call('thread/fork', { threadId: id, ...(lastTurnId ? { lastTurnId } : {}), cwd: source.cwd, sandbox: 'read-only', approvalPolicy: 'on-request', excludeTurns: true });
+    if (!result.thread?.id || result.thread.id === id) throw Error('The runtime did not return a separate branch.');
+    const fork = result.thread;
+    (this.writerThreads ||= new Set()).add(fork.id);
+    this.threads.set(fork.id, { id: fork.id, name: fork.name || 'Branched chat', cwd: fork.cwd || source.cwd, updatedAt: fork.updatedAt || Date.now()/1000 });
+    await this.openThread(fork.id);
+    // Native project membership is preserved only if the runtime returns it.
+    await this.refreshThreads();
+    return fork.id;
+  }
+  async archivedChats() {
+    this.assertIdleManagement();
+    const rows = [], seen = new Set(); let cursor;
+    for (let page=0;page<10;page++) {
+      const result = await this.call('thread/list', { archived:true, currentAccountOnly:true, useStateDbOnly:true, sortKey:'updated_at', limit:100, ...(cursor ? {cursor}: {}) });
+      for (const item of result.data || []) if (typeof item.id === 'string' && !seen.has(item.id)) { seen.add(item.id); rows.push({ id:item.id, name:String(item.name || 'Untitled chat').slice(0,200) }); }
+      if (!result.nextCursor || result.nextCursor === cursor) break;
+      cursor=result.nextCursor;
+    }
+    this.archivedIds = seen; this.archivedIdentity = this.account;
+    return rows;
+  }
+  async restoreArchived(id) {
+    this.assertIdleManagement();
+    if (!this.archivedIds?.has(id) || this.archivedIdentity !== this.account) throw Error('Refresh archived chats before restoring a listed chat.');
+    await this.call('thread/unarchive', { threadId:id }); this.archivedIds.delete(id);
+    await this.refreshThreads();
+  }
   enqueue(input) {
     if (!this.thread || this.externalActive || this.availabilityUnknown) throw Error('Open a chat before queuing a follow-up.');
     if (this.queue.length >= 8) throw Error('The follow-up queue is full (8 messages).');

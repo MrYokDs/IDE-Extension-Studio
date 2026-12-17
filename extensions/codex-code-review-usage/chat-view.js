@@ -117,7 +117,8 @@ function installCodexChat(vscode, context, options = {}) {
   };
   const threadMenu = async id => {
     if (!service.threads.has(id)) throw Error('Refresh and select a listed chat.');
-    const choice = await vscode.window.showQuickPick(['Rename chat', 'Archive chat'], { title: service.threads.get(id).name });
+    const choice = await vscode.window.showQuickPick(['Rename chat', 'Branch chat', 'Archive chat'], { title: service.threads.get(id).name });
+    if (choice === 'Branch chat') await service.branch(id);
     if (choice === 'Rename chat') { const name = await vscode.window.showInputBox({ title: 'Rename chat', value: service.threads.get(id).name, validateInput: text => text.trim() && text.length <= 200 ? null : 'Enter 1–200 characters.' }); if (name) await service.rename(id, name); }
     if (choice === 'Archive chat' && await vscode.window.showWarningMessage('Archive this chat? It remains available in the runtime’s archived history.', { modal: true }, 'Archive') === 'Archive') { const current = service.thread?.id === id; await service.archive(id); if (current) post({ type: 'home' }); }
   };
@@ -164,6 +165,16 @@ function installCodexChat(vscode, context, options = {}) {
             case 'older': await service.older(); break;
             case 'open': if (typeof message.id === 'string') await service.openThread(message.id); break;
             case 'threadMenu': if (typeof message.id === 'string') await threadMenu(message.id); break;
+            case 'branchChat':
+              if (typeof message.threadId !== 'string' || typeof message.turnId !== 'string') throw Error('Choose a completed answer to branch.');
+              await service.branch(message.threadId, message.turnId); break;
+            case 'archivedChats':
+              if (!Number.isSafeInteger(message.requestId)) break;
+              post({ type:'archivedChats', requestId:message.requestId, rows:await service.archivedChats() }); break;
+            case 'restoreArchived':
+              if (typeof message.id !== 'string' || !Number.isSafeInteger(message.requestId)) break;
+              await service.restoreArchived(message.id);
+              post({ type:'archivedChats', requestId:message.requestId, rows:await service.archivedChats() }); break;
             case 'mentionQuery': {
               const items = await contextPicker.query(message.query);
               post({type:'mentionResults',requestId:message.requestId,items}); break;
