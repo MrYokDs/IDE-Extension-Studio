@@ -244,22 +244,43 @@ function renderGroups() {
 }
 function inline(parent, source) {
   let position = 0;
+  const markers = /\\(?:\r?\n|[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])|&#(?:0*32|[xX]0*20);|\*\*|`+|\[/g;
   while (position < source.length) {
-    const markers = /\*\*|`|\[/g; markers.lastIndex = position; const found = markers.exec(source);
+    markers.lastIndex = position;
+    const found = markers.exec(source);
     if (!found) { parent.append(document.createTextNode(source.slice(position))); break; }
-    parent.append(document.createTextNode(source.slice(position, found.index)));
+    if (found.index > position) parent.append(document.createTextNode(source.slice(position, found.index)));
     const marker = found[0], start = found.index;
+    position = markers.lastIndex;
+    if (marker.startsWith('\\')) {
+      if (marker.endsWith('\n')) parent.append(document.createElement('br'));
+      else parent.append(document.createTextNode(marker.slice(1)));
+      continue;
+    }
+    if (marker.startsWith('&')) {
+      parent.append(document.createTextNode(' '));
+      continue;
+    }
     if (marker === '[') {
-      const middle = source.indexOf('](', start + 1); const end = middle < 0 ? -1 : source.indexOf(')', middle + 2);
-      if (end < 0) { parent.append(document.createTextNode(source.slice(start))); break; }
-      const url = source.slice(middle + 2, end);
-      if (/^https?:\/\/[^\s]+$/.test(url)) { const anchor = document.createElement('a'); anchor.href = url; anchor.title = url; anchor.textContent = source.slice(start + 1, middle); anchor.addEventListener('click', event => { event.preventDefault(); emit('openLink', { url }); }); parent.append(anchor); }
-      else parent.append(document.createTextNode(source.slice(start, end + 1)));
-      position = end + 1;
+      const link = source.slice(position).match(/^([^\]\r\n]*)\]\(([^)\r\n]*)\)/);
+      if (!link) { parent.append(document.createTextNode(marker)); continue; }
+      const [, caption, url] = link;
+      position += link[0].length;
+      if (/^https?:\/\/[^\s]+$/.test(url)) { const anchor = document.createElement('a'); anchor.href = url; anchor.title = url; anchor.textContent = caption; anchor.addEventListener('click', event => { event.preventDefault(); emit('openLink', { url }); }); parent.append(anchor); }
+      else parent.append(document.createTextNode(source.slice(start, position)));
     } else {
-      const end = source.indexOf(marker, start + marker.length);
-      if (end < 0) { parent.append(document.createTextNode(source.slice(start))); break; }
-      const element = document.createElement(marker === '**' ? 'strong' : 'code'); element.textContent = source.slice(start + marker.length, end); parent.append(element); position = end + marker.length;
+      const code = marker.startsWith('`');
+      const closers = code ? /`+/g : /\\.|\*\*/g;
+      closers.lastIndex = position;
+      let end;
+      while ((end = closers.exec(source)) && end[0] !== marker) {}
+      if (!end) { parent.append(document.createTextNode(marker)); continue; }
+      const element = document.createElement(code ? 'code' : 'strong');
+      const content = source.slice(position, end.index);
+      if (code) element.textContent = content;
+      else inline(element, content);
+      parent.append(element);
+      position = closers.lastIndex;
     }
   }
 }
@@ -303,14 +324,20 @@ function appendListItem(parent, levels, match) {
   level.contentColumn = listColumn(spacing, column + (number?.length || 0) + 1);
 }
 function markdown(parent, source) {
-  const pieces = []; let cursor = 0;
-  while (cursor < source.length) {
-    const start = source.indexOf('```', cursor), newline = start < 0 ? -1 : source.indexOf('\n', start + 3);
-    if (start < 0 || newline < 0) { pieces.push(source.slice(cursor)); break; }
-    const end = source.indexOf('```', newline + 1);
-    pieces.push(source.slice(cursor, start), source.slice(start + 3, newline), source.slice(newline + 1, end < 0 ? source.length : end));
-    if (end < 0) break; cursor = end + 3;
+  const pieces = [];
+  const openings = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n/gm;
+  let cursor = 0;
+  for (let opening; (opening = openings.exec(source));) {
+    const [, fence, info] = opening;
+    if (fence[0] === '`' && info.includes('`')) continue;
+    const closing = new RegExp('^ {0,3}' + fence[0] + '{' + fence.length + ',}[ \\t]*\\r?$', 'gm');
+    closing.lastIndex = openings.lastIndex;
+    const end = closing.exec(source);
+    pieces.push(source.slice(cursor, opening.index), info.trim(), source.slice(openings.lastIndex, end?.index ?? source.length));
+    cursor = end ? closing.lastIndex : source.length;
+    openings.lastIndex = cursor;
   }
+  pieces.push(source.slice(cursor));
   for (let i = 0; i < pieces.length; i++) {
     if (i % 3 === 1) continue;
     if (i % 3 === 2) {

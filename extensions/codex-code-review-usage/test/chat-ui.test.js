@@ -120,6 +120,37 @@ test('Markdown nests mixed lists and renders checklist state without editable co
   assert.match(markdown.querySelector('pre').textContent, /\[x\] Literal/);
  } finally { h.close(); }
 });
+test('saved Markdown escapes render as text and preserve literal inline and fenced code', () => {
+ const h = harness(); try {
+  const code = '3\\. Literal\\\n&#x20; \\- [x] stays escaped\n';
+  const answer = { id: 'a', type: 'agentMessage', text: [
+    '3\\. Parent A\\',
+    '&#x20; \\- Child alpha\\',
+    '&#32; \\- [x] Child done\\',
+    '4\\. Parent B',
+    '',
+    'A Windows path C:\\Users and **escaped \\* emphasis**.',
+    'Inline `&#x20; \\- [x]` and \\<img src=x\\>.',
+    '',
+    '````md',
+    code + '```\n' + '````',
+    '~~~txt',
+    code + '~~~'
+  ].join('\n') };
+  h.render({ thread: { id: 'one' }, items: [answer] });
+  const markdown = h.window.document.querySelector('.agentMessage .markdown');
+  const paragraph = markdown.querySelector('p');
+  assert.equal(paragraph.textContent, '3. Parent A  - Child alpha  - [x] Child done4. Parent B');
+  assert.equal(paragraph.querySelectorAll('br').length, 3);
+  assert.equal(markdown.querySelector('ol, ul, img, input'), null);
+  assert.match(markdown.textContent, /C:\\Users/);
+  assert.equal(markdown.querySelector('strong').textContent, 'escaped * emphasis');
+  assert.equal(markdown.querySelector('p code').textContent, '&#x20; \\- [x]');
+  assert.deepEqual([...markdown.querySelectorAll('pre code')].map(el => el.textContent), [code + '```\n', code]);
+  markdown.querySelector('.code-block button').click();
+  assert.equal(h.posted.at(-1).text, code + '```\n');
+ } finally { h.close(); }
+});
 test('archived dialog escapes names, filters, restores listed rows and rejects stale replies', () => {
  const h=harness();try{
   h.render({});h.$('archived-open').click();const requestId=h.posted.at(-1).requestId;
