@@ -96,6 +96,30 @@ test('Markdown list numbering survives blank lines and restarts at a new list ma
   assert.equal(markdown.querySelector('li strong').textContent, 'First');
  } finally { h.close(); }
 });
+test('Markdown nests mixed lists and renders checklist state without editable controls', () => {
+ const h = harness(); try {
+  const answer = { id: 'a', type: 'agentMessage', text: [
+    '3. Parent A', '   - Child alpha', '   - [X] **Child done**',
+    '     7) Grandchild', '   - [ ] Child pending', '4. Parent B', '',
+    'Checklist', '', '- [x] Top done', '- [ ] Top pending', '- Plain bullet',
+    '', '```md', '- [x] Literal', '```'
+  ].join('\n') };
+  h.render({ thread: { id: 'one' }, items: [answer] });
+  const markdown = h.window.document.querySelector('.agentMessage .markdown');
+  const root = markdown.querySelector(':scope > ol');
+  assert.equal(root.start, 3);
+  assert.equal(root.children.length, 2);
+  const children = root.firstElementChild.querySelector(':scope > ul');
+  assert.equal(children.children.length, 3);
+  assert.equal(children.children[1].querySelector(':scope > ol').start, 7);
+  assert.equal(children.children[1].querySelector('label strong').textContent, 'Child done');
+  assert.equal(root.lastElementChild.textContent, 'Parent B');
+  const boxes = [...markdown.querySelectorAll('input[type=checkbox]')];
+  assert.deepEqual(boxes.map(box => [box.checked, box.disabled]), [[true, true], [false, true], [true, true], [false, true]]);
+  assert.equal(markdown.querySelector(':scope > ul > li:last-child').className, '');
+  assert.match(markdown.querySelector('pre').textContent, /\[x\] Literal/);
+ } finally { h.close(); }
+});
 test('archived dialog escapes names, filters, restores listed rows and rejects stale replies', () => {
  const h=harness();try{
   h.render({});h.$('archived-open').click();const requestId=h.posted.at(-1).requestId;

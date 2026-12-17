@@ -207,3 +207,9 @@
 
 - Render Markdown list items separated by blank lines as one list. Respect ordered list starting numbers and separate lists when their marker changes. Inline formatting inside items is preserved.
 - Passed 139 automated tests. Built and installed releases/code-review-usage-0.8.11-markdown-lists.vsix and reloaded the existing Antigravity IDE. Verified that the saved test answer that previously showed eight repetitions of “1.” now displays 1 through 8. No new model turn was required. Graphify covered maintained extension and tool source. Review batch markdown-lists-0811.
+
+## 0.8.12 preview — 2026-12-17
+
+- Render indented ordered and unordered items inside their parent item. Keep the numbering of each ordered list independent. Render Markdown task markers as read-only checkboxes with the saved state and inline label formatting. Fenced examples remain literal.
+- Passed 140 automated tests and installed releases/code-review-usage-0.8.12-markdown-tasks.vsix. Graphify covered maintained extension and tool source. Review batch markdown-nested-tasks-0812.
+- Reloaded Antigravity IDE and opened the same saved Markdown test chat in the official panel and 0.8.12. Both rendered the unescaped answer with ordered numbers 3 and 4, indented child items and matching checked/unchecked states. Confirmed the installed version from its resource path. The earlier answer used escaped Markdown markers and remains a separate display case.

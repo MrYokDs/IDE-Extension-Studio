@@ -263,6 +263,45 @@ function inline(parent, source) {
     }
   }
 }
+function listColumn(whitespace, column = 0) {
+  for (const char of whitespace) column += char === '\t' ? 4 - column % 4 : 1;
+  return column;
+}
+function appendListItem(parent, levels, match) {
+  const [, indentation, number, delimiter, bullet, spacing, content] = match;
+  const marker = delimiter || bullet;
+  const column = listColumn(indentation);
+  while (levels.length > 1 && column < levels.at(-2).contentColumn) levels.pop();
+  let level = levels.at(-1);
+  const nested = level && column >= level.contentColumn && levels.length < 24;
+  if (!level || nested || level.marker !== marker) {
+    if (level && !nested) levels.pop();
+    const list = document.createElement(number === undefined ? 'ul' : 'ol');
+    if (number !== undefined && Number(number) !== 1) list.start = Number(number);
+    (levels.at(-1)?.item || parent).append(list);
+    level = { list, marker };
+    levels.push(level);
+  }
+  const item = document.createElement('li');
+  const task = content.match(/^\[([ xX])\](?:[ \t]+(.*)|$)/);
+  if (task) {
+    item.className = 'markdown-task-item';
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.disabled = true;
+    checkbox.defaultChecked = task[1] !== ' ';
+    const text = document.createElement('span');
+    inline(text, task[2] || '');
+    label.append(checkbox, text);
+    item.append(label);
+  } else {
+    inline(item, content);
+  }
+  level.list.append(item);
+  level.item = item;
+  level.contentColumn = listColumn(spacing, column + (number?.length || 0) + 1);
+}
 function markdown(parent, source) {
   const pieces = []; let cursor = 0;
   while (cursor < source.length) {
@@ -279,7 +318,8 @@ function markdown(parent, source) {
       const lang = document.createElement('span'); lang.textContent = pieces[i - 1]; head.append(lang, button('Copy', () => emit('copy', { text: pieces[i] })));
       const pre = document.createElement('pre'); const code = document.createElement('code'); code.textContent = pieces[i]; pre.append(code); block.append(head, pre); parent.append(block); continue;
     }
-    let paragraph = [], list = null, listMarker = null;
+    let paragraph = [];
+    const lists = [];
     const flush = () => { if (paragraph.length) { const p = document.createElement('p'); inline(p, paragraph.join('\n')); parent.append(p); paragraph = []; } };
     const lines = pieces[i].split('\n');
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
@@ -287,33 +327,23 @@ function markdown(parent, source) {
       const cells = value => value.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
       const separators = lines[lineIndex + 1] && cells(lines[lineIndex + 1]);
       if (line.includes('|') && separators?.length > 1 && separators.every(cell => /^:?-{3,}:?$/.test(cell))) {
-        flush(); list = null;
+        flush(); lists.length = 0;
         const wrap = document.createElement('div'); wrap.className = 'markdown-table'; const table = document.createElement('table'), head = document.createElement('thead'), body = document.createElement('tbody');
         const addRow = (target, values, tag) => { const row = document.createElement('tr'); for (const value of values) { const cell = document.createElement(tag); inline(cell, value); row.append(cell); } target.append(row); };
         addRow(head, cells(line), 'th'); lineIndex++;
         while (lineIndex + 1 < lines.length && lines[lineIndex + 1].trim() && lines[lineIndex + 1].includes('|')) addRow(body, cells(lines[++lineIndex]), 'td');
         table.append(head, body); wrap.append(table); parent.append(wrap); continue;
       }
-      const h = line.match(/^(#{1,3})\s+(.+)$/), li = line.match(/^\s*(?:(\d{1,9})([.)])|([-*+]))\s+(.+)$/);
-      if (h) { flush(); list = null; const el = document.createElement(`h${h[1].length}`); inline(el, h[2]); parent.append(el); }
+      const h = line.match(/^(#{1,3})\s+(.+)$/), li = line.match(/^([ \t]*)(?:(\d{1,9})([.)])|([-*+]))([ \t]+)(.+)$/);
+      if (h) { flush(); lists.length = 0; const el = document.createElement(`h${h[1].length}`); inline(el, h[2]); parent.append(el); }
       else if (li) {
         flush();
-        const [, number, delimiter, bullet, content] = li;
-        const marker = delimiter || bullet;
-        if (!list || listMarker !== marker) {
-          list = document.createElement(number === undefined ? 'ul' : 'ol');
-          listMarker = marker;
-          if (number !== undefined && Number(number) !== 1) list.start = Number(number);
-          parent.append(list);
-        }
-        const el = document.createElement('li');
-        inline(el, content);
-        list.append(el);
+        appendListItem(parent, lists, li);
       } else if (!line.trim()) {
         // A blank line can separate items in the same Markdown list.
         flush();
       } else {
-        list = null;
+        lists.length = 0;
         paragraph.push(line);
       }
     }
